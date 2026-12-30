@@ -1,0 +1,12 @@
+{
+  "name": "Town of San Jaime",
+  "short_name": "San Jaime",
+  "description": "Deducción social y exploración nocturna multijugador en LAN.",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#181512",
+  "theme_color": "#1e1b18",
+  "lang": "es-AR",
+  "categories": ["games", "entertainment"]
+}
