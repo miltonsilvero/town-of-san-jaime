@@ -352,29 +352,53 @@ function buildFallbackTiledMap(): TiledMapJson {
       colisiones[idx(b.x + b.w - 1, ty)] = b.wallTile;
     }
 
-    // 2-tile wide door opening
+    // 2-tile wide door opening: notch roof over entrance + clear porch tiles outside so doors stand out unmistakably!
     const midX = b.x + Math.floor(b.w / 2) - 1;
     const midY = b.y + Math.floor(b.h / 2) - 1;
     if (b.doorSide === 'south') {
       colisiones[idx(midX, b.y + b.h - 1)] = 0;
       colisiones[idx(midX + 1, b.y + b.h - 1)] = 0;
+      techos[idx(midX, b.y + b.h - 1)] = 0;
+      techos[idx(midX + 1, b.y + b.h - 1)] = 0;
       objetosBajos[idx(midX, b.y + b.h - 1)] = FALLBACK_TILES.DOOR_MAT;
       objetosBajos[idx(midX + 1, b.y + b.h - 1)] = FALLBACK_TILES.DOOR_MAT;
+      suelo[idx(midX, b.y + b.h)] = FALLBACK_TILES.PLAZA_TILE;
+      suelo[idx(midX + 1, b.y + b.h)] = FALLBACK_TILES.PLAZA_TILE;
+      objetosAltos[idx(midX - 1, b.y + b.h)] = FALLBACK_TILES.LAMP_TOP;
+      objetosAltos[idx(midX + 2, b.y + b.h)] = FALLBACK_TILES.LAMP_TOP;
     } else if (b.doorSide === 'north') {
       colisiones[idx(midX, b.y)] = 0;
       colisiones[idx(midX + 1, b.y)] = 0;
+      techos[idx(midX, b.y)] = 0;
+      techos[idx(midX + 1, b.y)] = 0;
       objetosBajos[idx(midX, b.y)] = FALLBACK_TILES.DOOR_MAT;
       objetosBajos[idx(midX + 1, b.y)] = FALLBACK_TILES.DOOR_MAT;
+      suelo[idx(midX, b.y - 1)] = FALLBACK_TILES.PLAZA_TILE;
+      suelo[idx(midX + 1, b.y - 1)] = FALLBACK_TILES.PLAZA_TILE;
+      objetosAltos[idx(midX - 1, b.y - 1)] = FALLBACK_TILES.LAMP_TOP;
+      objetosAltos[idx(midX + 2, b.y - 1)] = FALLBACK_TILES.LAMP_TOP;
     } else if (b.doorSide === 'east') {
       colisiones[idx(b.x + b.w - 1, midY)] = 0;
       colisiones[idx(b.x + b.w - 1, midY + 1)] = 0;
+      techos[idx(b.x + b.w - 1, midY)] = 0;
+      techos[idx(b.x + b.w - 1, midY + 1)] = 0;
       objetosBajos[idx(b.x + b.w - 1, midY)] = FALLBACK_TILES.DOOR_MAT;
       objetosBajos[idx(b.x + b.w - 1, midY + 1)] = FALLBACK_TILES.DOOR_MAT;
+      suelo[idx(b.x + b.w, midY)] = FALLBACK_TILES.PLAZA_TILE;
+      suelo[idx(b.x + b.w, midY + 1)] = FALLBACK_TILES.PLAZA_TILE;
+      objetosAltos[idx(b.x + b.w, midY - 1)] = FALLBACK_TILES.LAMP_TOP;
+      objetosAltos[idx(b.x + b.w, midY + 2)] = FALLBACK_TILES.LAMP_TOP;
     } else if (b.doorSide === 'west') {
       colisiones[idx(b.x, midY)] = 0;
       colisiones[idx(b.x, midY + 1)] = 0;
+      techos[idx(b.x, midY)] = 0;
+      techos[idx(b.x, midY + 1)] = 0;
       objetosBajos[idx(b.x, midY)] = FALLBACK_TILES.DOOR_MAT;
       objetosBajos[idx(b.x, midY + 1)] = FALLBACK_TILES.DOOR_MAT;
+      suelo[idx(b.x - 1, midY)] = FALLBACK_TILES.PLAZA_TILE;
+      suelo[idx(b.x - 1, midY + 1)] = FALLBACK_TILES.PLAZA_TILE;
+      objetosAltos[idx(b.x - 1, midY - 1)] = FALLBACK_TILES.LAMP_TOP;
+      objetosAltos[idx(b.x - 1, midY + 2)] = FALLBACK_TILES.LAMP_TOP;
     }
   }
 
@@ -416,9 +440,15 @@ function buildFallbackTiledMap(): TiledMapJson {
     colisiones[idx(40, ty)] = FALLBACK_TILES.FENCE_IRON;
     colisiones[idx(53, ty)] = FALLBACK_TILES.FENCE_IRON;
   }
-  // Cementerio entrance gate facing west road
+  // Cementerio entrance gate facing west road (flanked by lamps + threshold mat)
   colisiones[idx(40, 20)] = 0;
   colisiones[idx(40, 21)] = 0;
+  objetosBajos[idx(40, 20)] = FALLBACK_TILES.DOOR_MAT;
+  objetosBajos[idx(40, 21)] = FALLBACK_TILES.DOOR_MAT;
+  suelo[idx(39, 20)] = FALLBACK_TILES.PLAZA_TILE;
+  suelo[idx(39, 21)] = FALLBACK_TILES.PLAZA_TILE;
+  objetosAltos[idx(39, 19)] = FALLBACK_TILES.LAMP_TOP;
+  objetosAltos[idx(39, 22)] = FALLBACK_TILES.LAMP_TOP;
   // Graves & altar
   const graveCoords = [
     [43, 18], [45, 18], [49, 18], [51, 18],
@@ -807,6 +837,31 @@ export function getZoneAtPoint(meta: MapMetadata, x: number, y: number): ZoneId 
     }
   }
   return null;
+}
+
+export function hasLineOfSight(
+  meta: MapMetadata,
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number,
+): boolean {
+  const dist = Math.hypot(bx - ax, by - ay);
+  const steps = Math.max(1, Math.ceil(dist / 16));
+  for (let i = 1; i < steps; i++) {
+    const t = i / steps;
+    const sx = ax + (bx - ax) * t;
+    const sy = ay + (by - ay) * t;
+    const tx = Math.floor(sx / meta.tileSize);
+    const ty = Math.floor(sy / meta.tileSize);
+    if (tx < 0 || ty < 0 || tx >= meta.widthTiles || ty >= meta.heightTiles) {
+      return false;
+    }
+    if (meta.collisionGrid[ty * meta.widthTiles + tx]) {
+      return false;
+    }
+  }
+  return true;
 }
 
 export function isPointWalkable(

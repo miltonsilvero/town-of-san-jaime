@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import {
   ALL_CHAR_SPRITE_KEYS,
   ASSET_PATHS,
+  CORE_VFX_SPRITE_KEYS,
   TILE_SIZE,
   VFX_SPRITE_KEYS,
   type CharAnimTag,
@@ -106,6 +107,7 @@ export class AssetFallbackLoader {
 
     scene.load.tilemapTiledJSON('san_jaime_map', ASSET_PATHS.mapJson);
     scene.load.image('tileset_san_jaime', ASSET_PATHS.tilesetImage);
+    scene.load.image('light_brush', '/assets/sprites/vfx/vfx_mascara_luz.png');
   }
 
   ensureFallbacksAndAnimations(scene: Phaser.Scene): { usingFallbackMap: boolean } {
@@ -119,12 +121,13 @@ export class AssetFallbackLoader {
       }
     }
 
-    // 2. VFX
+    // 2. VFX (only generate fallback placeholders for the 4 core Beta 1 keys; optional VFX load automatically from PC 2)
+    const coreVfxSet = new Set<string>(CORE_VFX_SPRITE_KEYS);
     for (const key of VFX_SPRITE_KEYS) {
       const loadedReal = !this.failedKeys.has(key) && scene.textures.exists(key);
       if (loadedReal) {
         this.registerAsepriteAnimsSafe(scene, key);
-      } else {
+      } else if (coreVfxSet.has(key)) {
         this.generateVfxFallback(scene, key);
       }
     }
@@ -144,8 +147,8 @@ export class AssetFallbackLoader {
       });
     }
 
-    // 5. Soft light radial brush for night RenderTexture mask
-    if (!scene.textures.exists('light_brush')) {
+    // 5. Soft light radial brush for night RenderTexture mask (uses vfx_mascara_luz.png from PC 2 if present)
+    if (this.failedKeys.has('light_brush') || !scene.textures.exists('light_brush')) {
       this.generateLightBrush(scene);
     }
 
@@ -647,9 +650,19 @@ export class AssetFallbackLoader {
     ctx.fillRect(p.x, p.y + 25, 32, 3);
     for (let x = 4; x < 32; x += 6) ctx.fillRect(p.x + x, p.y + 4, 2, 24);
 
-    p = tileRect(FALLBACK_TILES.DOOR_MAT);
-    ctx.fillStyle = '#6f4e37';
-    ctx.fillRect(p.x + 4, p.y + 10, 24, 12);
+    // Bright unmistakable doorway threshold (warm wood planks + gold brass frame + welcoming light)
+    p = fillTile(FALLBACK_TILES.DOOR_MAT, '#c89b5a');
+    ctx.fillStyle = '#e8c47a';
+    ctx.fillRect(p.x + 2, p.y + 2, 28, 28);
+    ctx.fillStyle = '#8b572a';
+    ctx.fillRect(p.x + 4, p.y + 5, 24, 22);
+    ctx.fillStyle = '#f5dc99';
+    ctx.fillRect(p.x + 6, p.y + 8, 20, 4);
+    ctx.fillRect(p.x + 6, p.y + 15, 20, 4);
+    ctx.fillRect(p.x + 6, p.y + 22, 20, 3);
+    ctx.strokeStyle = '#3b2412';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(p.x + 1, p.y + 1, 30, 30);
 
     p = tileRect(FALLBACK_TILES.FLOWERS);
     ctx.fillStyle = '#e07a5f';

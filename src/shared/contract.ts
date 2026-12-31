@@ -25,11 +25,36 @@ export const ALL_CHAR_SPRITE_KEYS = [
   ...ROLE_SPRITE_KEYS,
 ] as const;
 
-export const VFX_SPRITE_KEYS = [
+export const CORE_VFX_SPRITE_KEYS = [
   'vfx_huellas',
   'vfx_aura_curandera',
   'vfx_agua_bendita',
   'vfx_ritual_umbanda',
+] as const;
+
+export const OPTIONAL_VFX_SPRITE_KEYS = [
+  // Prioridad 1: VFX de habilidades de roles
+  'vfx_zarpazo',
+  'vfx_furia_luna_llena',
+  'vfx_transformacion_lobizon',
+  'vfx_punalada_primo',
+  'vfx_rezo_cura',
+  'vfx_cadena_umbanda',
+  'vfx_sello_intendente',
+  'vfx_recado_punto',
+  // Prioridad 2: Luces, escenario de día, Luna Llena y ambiente
+  'vfx_luz_farol',
+  'vfx_bichos_luz',
+  'vfx_luciernagas',
+  'vfx_niebla_cementerio',
+  'vfx_fuente_agua',
+  'vfx_hojas_dia',
+  'vfx_luna_llena_polvo',
+] as const;
+
+export const VFX_SPRITE_KEYS = [
+  ...CORE_VFX_SPRITE_KEYS,
+  ...OPTIONAL_VFX_SPRITE_KEYS,
 ] as const;
 
 export type CivilianSpriteKey = (typeof CIVILIAN_SPRITE_KEYS)[number];

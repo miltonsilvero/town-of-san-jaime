@@ -235,6 +235,7 @@ export function App() {
           debugDisableFog={debugDisableFog}
           onToggleFog={() => setDebugDisableFog((v) => !v)}
           onSendInput={sendInput}
+          onLeaveToHome={handleLeaveRoom}
         />
       )}
     </div>

@@ -1,9 +1,10 @@
-import { isPointWalkable, type MapMetadata } from '../../shared/mapData.ts';
-import type { RoleId } from '../../shared/types.ts';
+import { hasLineOfSight, isPointWalkable, type MapMetadata } from '../../shared/mapData.ts';
+import type { BotBehaviorMode, RoleId } from '../../shared/types.ts';
 import { getRoleDef } from '../roles/index.ts';
 
 export interface BotEntityView {
   id: string;
+  isHost: boolean;
   isBot: boolean;
   alive: boolean;
   isJailed: boolean;
@@ -42,21 +43,39 @@ interface BotMemory {
   wanderX: number;
   wanderY: number;
   retargetAt: number;
+  pauseUntil: number;
   stuckCounter: number;
   lastX: number;
   lastY: number;
   avoidAngleOffset: number;
+  /** Target currently being stalked/chased, and timestamp when bot entered melee range (reaction windup). */
+  chaseTargetId: string | null;
+  meleeLockSince: number;
+  /** Extra human-like pacing cooldown between bot attacks so nights aren't instant bloodbaths. */
+  nextAiAttackAt: number;
+  /** Brief retreat window after striking so transformed wolves behave like players hiding identity. */
+  retreatUntil: number;
 }
+
+const NIGHT_START_GRACE_MS = 8000;
+const MELEE_WINDUP_MS = 750;
+const BOT_WOLF_PACING_CD_MS = 19000;
+const BOT_PRIMO_PACING_CD_MS = 17000;
+const PATROL_SPEED_MULT = 0.72;
+const CHASE_SPEED_MULT = 0.86;
+const FLEE_SPEED_MULT = 0.88;
 
 function dist(ax: number, ay: number, bx: number, by: number): number {
   return Math.hypot(ax - bx, ay - by);
 }
 
 /**
- * Steering-based Bot AI that navigates around walls/buildings and actively plays
- * all 11 roles: wolves hunt & coordinate kills, Primo Juan stalks and kills,
- * Curandera protects, Umbanda walks to the cemetery altar, Pueblo completes errands
- * and flees transformed wolves, and everyone participates in day abilities & voting.
+ * Realistic human-paced Bot AI:
+ * - 8s night-start grace period (bots patrol naturally before hunting).
+ * - True line-of-sight + realistic vision range (no wall-hack chasing across buildings).
+ * - Slightly slower chase speed (0.86x) + 750ms melee reaction windup so players can react and escape.
+ * - Wolves retreat briefly after transforming to mimic hiding identity.
+ * - Supports REALISTIC, IGNORE_HOST (alive town that doesn't harass Sandbox tester), and PASSIVE modes.
  */
 export class BotAIController {
   private memories = new Map<string, BotMemory>();
@@ -75,21 +94,22 @@ export class BotAIController {
       mem = {
         wanderX: sp.x,
         wanderY: sp.y,
-        retargetAt: now + 3000 + Math.random() * 4000,
+        retargetAt: now + 3500 + Math.random() * 4500,
+        pauseUntil: 0,
         stuckCounter: 0,
         lastX: bot.x,
         lastY: bot.y,
         avoidAngleOffset: Math.random() > 0.5 ? Math.PI / 2 : -Math.PI / 2,
+        chaseTargetId: null,
+        meleeLockSince: 0,
+        nextAiAttackAt: 0,
+        retreatUntil: 0,
       };
       this.memories.set(bot.id, mem);
     }
     return mem;
   }
 
-  /**
-   * Computes a walkable steering vector toward (tx, ty) with obstacle avoidance probes
-   * so bots smoothly round building corners and enter doors instead of getting stuck.
-   */
   private steerToward(
     bot: BotEntityView,
     tx: number,
@@ -101,8 +121,7 @@ export class BotAIController {
     const baseAngle = Math.atan2(ty - bot.y, tx - bot.x);
     const probeDist = 22;
 
-    // Detect if stuck against a wall and bias turn angle
-    if (dist(bot.x, bot.y, mem.lastX, mem.lastY) < 1.2) {
+    if (dist(bot.x, bot.y, mem.lastX, mem.lastY) < 1.1) {
       mem.stuckCounter++;
       if (mem.stuckCounter > 14) {
         mem.avoidAngleOffset = -mem.avoidAngleOffset;
@@ -134,7 +153,42 @@ export class BotAIController {
       }
     }
 
-    return { dx: Math.cos(baseAngle + mem.avoidAngleOffset), dy: Math.sin(baseAngle + mem.avoidAngleOffset) };
+    return {
+      dx: Math.cos(baseAngle + mem.avoidAngleOffset),
+      dy: Math.sin(baseAngle + mem.avoidAngleOffset),
+    };
+  }
+
+  private patrol(
+    bot: BotEntityView,
+    meta: MapMetadata,
+    mem: BotMemory,
+    now: number,
+    canEnterComisaria: boolean,
+  ): void {
+    if (now < mem.pauseUntil) {
+      bot.inputDx = 0;
+      bot.inputDy = 0;
+      return;
+    }
+    if (now >= mem.retargetAt || dist(bot.x, bot.y, mem.wanderX, mem.wanderY) < 38) {
+      const sp = meta.nightSpawns[Math.floor(Math.random() * meta.nightSpawns.length)];
+      if (sp) {
+        mem.wanderX = sp.x;
+        mem.wanderY = sp.y;
+      }
+      mem.retargetAt = now + 5000 + Math.random() * 5000;
+      // Occasional realistic 1-2s stop while looking around
+      if (Math.random() < 0.35) {
+        mem.pauseUntil = now + 900 + Math.random() * 1100;
+        bot.inputDx = 0;
+        bot.inputDy = 0;
+        return;
+      }
+    }
+    const move = this.steerToward(bot, mem.wanderX, mem.wanderY, meta, mem, canEnterComisaria);
+    bot.inputDx = move.dx * PATROL_SPEED_MULT;
+    bot.inputDy = move.dy * PATROL_SPEED_MULT;
   }
 
   stepNight(
@@ -142,11 +196,12 @@ export class BotAIController {
     allPlayers: BotEntityView[],
     meta: MapMetadata,
     now: number,
+    nightElapsedMs: number,
     isFullMoon: boolean,
-    botsActive: boolean,
+    behavior: BotBehaviorMode,
     actions: BotActionsBridge,
   ): void {
-    if (!botsActive) {
+    if (behavior === 'PASSIVE') {
       for (const b of bots) {
         b.inputDx = 0;
         b.inputDy = 0;
@@ -157,6 +212,7 @@ export class BotAIController {
     }
 
     const aliveNonJailed = allPlayers.filter((p) => p.alive && !p.isJailed);
+    const pastGrace = nightElapsedMs >= NIGHT_START_GRACE_MS;
 
     for (const bot of bots) {
       if (!bot.isBot || !bot.alive || bot.isJailed || !bot.role) continue;
@@ -165,71 +221,138 @@ export class BotAIController {
       bot.taskHolding = false;
       bot.umbandaHolding = false;
 
-      // 1. LOBIZONES: Hunt nearby alive non-wolf players within perception range (patrol otherwise)
+      // 1. LOBIZONES: Patrol naturally during grace period; afterwards hunt visible targets with LOS
       if (roleDef.isWolf && !bot.convertedByUmbanda) {
-        let prey: BotEntityView | null = null;
-        let bestDist = 420;
-        for (const other of aliveNonJailed) {
-          if (other.id === bot.id || !other.role) continue;
-          if (getRoleDef(other.role).isWolf && !other.convertedByUmbanda) continue;
-          const d = dist(bot.x, bot.y, other.x, other.y);
-          if (d < bestDist) {
-            bestDist = d;
-            prey = other;
+        // After attacking & transforming, retreat away from nearby players for a few seconds
+        if (now < mem.retreatUntil) {
+          const nearest = aliveNonJailed.find(
+            (o) => o.id !== bot.id && dist(bot.x, bot.y, o.x, o.y) < 180,
+          );
+          if (nearest) {
+            const move = this.steerToward(
+              bot,
+              bot.x + (bot.x - nearest.x) * 2,
+              bot.y + (bot.y - nearest.y) * 2,
+              meta,
+              mem,
+              false,
+            );
+            bot.inputDx = move.dx * FLEE_SPEED_MULT;
+            bot.inputDy = move.dy * FLEE_SPEED_MULT;
+            continue;
           }
         }
 
-        if (prey) {
-          if (bestDist <= 64 && now >= bot.abilityCooldownUntil) {
-            const useFullMoon = bot.role === 'lobizon_alfa' && isFullMoon && !bot.alfaFullMoonUsedTonight;
-            actions.wolfAttack(bot.id, prey.id, useFullMoon);
+        if (pastGrace && now >= bot.abilityCooldownUntil && now >= mem.nextAiAttackAt) {
+          let prey: BotEntityView | null = null;
+          let bestDist = 240; // Realistic wolf vision radius
+          for (const other of aliveNonJailed) {
+            if (other.id === bot.id || !other.role) continue;
+            if (behavior === 'IGNORE_HOST' && other.isHost) continue;
+            if (getRoleDef(other.role).isWolf && !other.convertedByUmbanda) continue;
+            const d = dist(bot.x, bot.y, other.x, other.y);
+            if (d < bestDist && hasLineOfSight(meta, bot.x, bot.y, other.x, other.y)) {
+              bestDist = d;
+              prey = other;
+            }
           }
-          if (bestDist > 36) {
-            const move = this.steerToward(bot, prey.x, prey.y, meta, mem, false);
-            bot.inputDx = move.dx;
-            bot.inputDy = move.dy;
-          } else {
-            bot.inputDx = 0;
-            bot.inputDy = 0;
+
+          if (prey) {
+            if (mem.chaseTargetId !== prey.id) {
+              mem.chaseTargetId = prey.id;
+              mem.meleeLockSince = 0;
+            }
+            if (bestDist <= 66) {
+              if (mem.meleeLockSince === 0) mem.meleeLockSince = now;
+              if (now - mem.meleeLockSince >= MELEE_WINDUP_MS) {
+                const useFullMoon =
+                  bot.role === 'lobizon_alfa' && isFullMoon && !bot.alfaFullMoonUsedTonight;
+                actions.wolfAttack(bot.id, prey.id, useFullMoon);
+                mem.meleeLockSince = 0;
+                mem.chaseTargetId = null;
+                mem.nextAiAttackAt = now + BOT_WOLF_PACING_CD_MS + Math.random() * 4000;
+                mem.retreatUntil = now + 4200;
+              }
+              bot.inputDx = 0;
+              bot.inputDy = 0;
+            } else {
+              mem.meleeLockSince = 0;
+              const move = this.steerToward(bot, prey.x, prey.y, meta, mem, false);
+              bot.inputDx = move.dx * CHASE_SPEED_MULT;
+              bot.inputDy = move.dy * CHASE_SPEED_MULT;
+            }
+            continue;
           }
-          continue;
         }
+
+        mem.chaseTargetId = null;
+        mem.meleeLockSince = 0;
+        this.patrol(bot, meta, mem, now, false);
+        continue;
       }
 
-      // 2. PRIMO JUAN: Stalks and kills any nearby living player within perception range
+      // 2. PRIMO JUAN: Patrols during grace; then hunts any visible target within realistic LOS range
       if (bot.role === 'primo_juan' && !bot.convertedByUmbanda) {
-        let prey: BotEntityView | null = null;
-        let bestDist = 380;
-        for (const other of aliveNonJailed) {
-          if (other.id === bot.id) continue;
-          const d = dist(bot.x, bot.y, other.x, other.y);
-          if (d < bestDist) {
-            bestDist = d;
-            prey = other;
+        if (pastGrace && now >= bot.abilityCooldownUntil && now >= mem.nextAiAttackAt) {
+          let prey: BotEntityView | null = null;
+          let bestDist = 210;
+          for (const other of aliveNonJailed) {
+            if (other.id === bot.id) continue;
+            if (behavior === 'IGNORE_HOST' && other.isHost) continue;
+            const d = dist(bot.x, bot.y, other.x, other.y);
+            if (d < bestDist && hasLineOfSight(meta, bot.x, bot.y, other.x, other.y)) {
+              bestDist = d;
+              prey = other;
+            }
+          }
+
+          if (prey) {
+            if (mem.chaseTargetId !== prey.id) {
+              mem.chaseTargetId = prey.id;
+              mem.meleeLockSince = 0;
+            }
+            if (bestDist <= 60) {
+              if (mem.meleeLockSince === 0) mem.meleeLockSince = now;
+              if (now - mem.meleeLockSince >= MELEE_WINDUP_MS) {
+                actions.primoAttack(bot.id, prey.id);
+                mem.meleeLockSince = 0;
+                mem.chaseTargetId = null;
+                mem.nextAiAttackAt = now + BOT_PRIMO_PACING_CD_MS + Math.random() * 5000;
+              }
+              bot.inputDx = 0;
+              bot.inputDy = 0;
+            } else {
+              mem.meleeLockSince = 0;
+              const move = this.steerToward(bot, prey.x, prey.y, meta, mem, false);
+              bot.inputDx = move.dx * CHASE_SPEED_MULT;
+              bot.inputDy = move.dy * CHASE_SPEED_MULT;
+            }
+            continue;
           }
         }
 
-        if (prey) {
-          if (bestDist <= 58 && now >= bot.abilityCooldownUntil) {
-            actions.primoAttack(bot.id, prey.id);
-          }
-          if (bestDist > 32) {
-            const move = this.steerToward(bot, prey.x, prey.y, meta, mem, false);
-            bot.inputDx = move.dx;
-            bot.inputDy = move.dy;
-          } else {
-            bot.inputDx = 0;
-            bot.inputDy = 0;
-          }
-          continue;
-        }
+        mem.chaseTargetId = null;
+        mem.meleeLockSince = 0;
+        this.patrol(bot, meta, mem, now, false);
+        continue;
       }
 
-      // 3. LIDER UMBANDA: Walk to ritual_altar in cementerio, pick target, hold ritual for 10s!
+      // 3. LIDER UMBANDA: Waits past grace period, acts discreet if witnesses are nearby, max 1 ritual per night
       if (bot.role === 'lider_umbanda' && !bot.umbandaCompletedTonight) {
-        if (!bot.umbandaTargetId) {
+        if (nightElapsedMs < 15000) {
+          this.patrol(bot, meta, mem, now, false);
+          continue;
+        }
+        const currentTarget = bot.umbandaTargetId
+          ? aliveNonJailed.find((p) => p.id === bot.umbandaTargetId && !p.convertedByUmbanda)
+          : null;
+        if (!currentTarget) {
           const candidates = aliveNonJailed.filter(
-            (p) => p.id !== bot.id && !p.convertedByUmbanda,
+            (p) =>
+              p.id !== bot.id &&
+              p.role !== 'lider_umbanda' &&
+              !p.convertedByUmbanda &&
+              !(behavior === 'IGNORE_HOST' && p.isHost),
           );
           if (candidates.length > 0) {
             const chosen = candidates[Math.floor(Math.random() * candidates.length)];
@@ -238,10 +361,21 @@ export class BotAIController {
         }
         const altar = meta.ritualAltar;
         const dAltar = dist(bot.x, bot.y, altar.x, altar.y);
+        const witnessNearby = aliveNonJailed.some(
+          (o) =>
+            o.id !== bot.id &&
+            dist(bot.x, bot.y, o.x, o.y) < 145 &&
+            hasLineOfSight(meta, bot.x, bot.y, o.x, o.y),
+        );
         if (dAltar > 46) {
           const move = this.steerToward(bot, altar.x, altar.y, meta, mem, false);
-          bot.inputDx = move.dx;
-          bot.inputDy = move.dy;
+          bot.inputDx = move.dx * PATROL_SPEED_MULT;
+          bot.inputDy = move.dy * PATROL_SPEED_MULT;
+        } else if (witnessNearby) {
+          // Pause channeling if someone walks into the cemetery (progress stays preserved!)
+          bot.inputDx = 0;
+          bot.inputDy = 0;
+          bot.umbandaHolding = false;
         } else {
           bot.inputDx = 0;
           bot.inputDy = 0;
@@ -250,14 +384,14 @@ export class BotAIController {
         continue;
       }
 
-      // 4. CURANDERA: Protect nearest living player once per night before doing task
+      // 4. CURANDERA: Protects a visible nearby player once per night
       if (bot.role === 'curandera' && !bot.curanderaProtectedId) {
         let patient: BotEntityView | null = null;
-        let bestDist = Infinity;
+        let bestDist = 200;
         for (const other of aliveNonJailed) {
           if (other.id === bot.id) continue;
           const d = dist(bot.x, bot.y, other.x, other.y);
-          if (d < bestDist) {
+          if (d < bestDist && hasLineOfSight(meta, bot.x, bot.y, other.x, other.y)) {
             bestDist = d;
             patient = other;
           }
@@ -267,14 +401,14 @@ export class BotAIController {
             actions.curanderaProtect(bot.id, patient.id);
           } else {
             const move = this.steerToward(bot, patient.x, patient.y, meta, mem, false);
-            bot.inputDx = move.dx;
-            bot.inputDy = move.dy;
+            bot.inputDx = move.dx * PATROL_SPEED_MULT;
+            bot.inputDy = move.dy * PATROL_SPEED_MULT;
             continue;
           }
         }
       }
 
-      // 5. EL CURA: Pray at night (preferably inside iglesia)
+      // 5. EL CURA: Walks toward Iglesia and prays
       if (bot.role === 'cura' && !bot.curaPrayedTonight) {
         const iglesia = meta.zones.find((z) => z.zoneId === 'iglesia');
         if (iglesia) {
@@ -282,35 +416,35 @@ export class BotAIController {
           const cy = iglesia.y + iglesia.height / 2;
           if (dist(bot.x, bot.y, cx, cy) > 64) {
             const move = this.steerToward(bot, cx, cy, meta, mem, false);
-            bot.inputDx = move.dx;
-            bot.inputDy = move.dy;
+            bot.inputDx = move.dx * PATROL_SPEED_MULT;
+            bot.inputDy = move.dy * PATROL_SPEED_MULT;
             continue;
           }
         }
         const candidates = aliveNonJailed.filter((p) => p.id !== bot.id);
         if (candidates.length > 0) {
-          const picks = candidates.slice(0, 2).map((c) => c.id);
-          actions.curaPray(bot.id, picks);
+          actions.curaPray(bot.id, candidates.slice(0, 2).map((c) => c.id));
         }
       }
 
-      // 6. PUEBLO Fleeing transformed wolves nearby
+      // 6. PUEBLO flees transformed wolves seen in line of sight
       const nearbyWolf = aliveNonJailed.find(
         (other) =>
           other.id !== bot.id &&
           other.transformUntil > now &&
-          dist(bot.x, bot.y, other.x, other.y) < 140,
+          dist(bot.x, bot.y, other.x, other.y) < 160 &&
+          hasLineOfSight(meta, bot.x, bot.y, other.x, other.y),
       );
       if (nearbyWolf) {
         const fleeX = bot.x + (bot.x - nearbyWolf.x) * 2;
         const fleeY = bot.y + (bot.y - nearbyWolf.y) * 2;
         const move = this.steerToward(bot, fleeX, fleeY, meta, mem, roleDef.canEnterComisaria);
-        bot.inputDx = move.dx;
-        bot.inputDy = move.dy;
+        bot.inputDx = move.dx * FLEE_SPEED_MULT;
+        bot.inputDy = move.dy * FLEE_SPEED_MULT;
         continue;
       }
 
-      // 7. PUEBLO Nocturnal Errand
+      // 7. PUEBLO nocturnal errand
       if (bot.nightTask && !bot.nightTask.completed) {
         const dTask = dist(bot.x, bot.y, bot.nightTask.x, bot.nightTask.y);
         if (dTask > 42) {
@@ -322,8 +456,8 @@ export class BotAIController {
             mem,
             roleDef.canEnterComisaria,
           );
-          bot.inputDx = move.dx;
-          bot.inputDy = move.dy;
+          bot.inputDx = move.dx * PATROL_SPEED_MULT;
+          bot.inputDy = move.dy * PATROL_SPEED_MULT;
         } else {
           bot.inputDx = 0;
           bot.inputDy = 0;
@@ -332,18 +466,8 @@ export class BotAIController {
         continue;
       }
 
-      // 8. Default patrol / wander between road spawn waypoints
-      if (now >= mem.retargetAt || dist(bot.x, bot.y, mem.wanderX, mem.wanderY) < 36) {
-        const sp = meta.nightSpawns[Math.floor(Math.random() * meta.nightSpawns.length)];
-        if (sp) {
-          mem.wanderX = sp.x;
-          mem.wanderY = sp.y;
-        }
-        mem.retargetAt = now + 4500 + Math.random() * 4000;
-      }
-      const move = this.steerToward(bot, mem.wanderX, mem.wanderY, meta, mem, roleDef.canEnterComisaria);
-      bot.inputDx = move.dx * 0.85;
-      bot.inputDy = move.dy * 0.85;
+      // 8. Default realistic patrol
+      this.patrol(bot, meta, mem, now, roleDef.canEnterComisaria);
     }
   }
 
@@ -352,10 +476,10 @@ export class BotAIController {
     allPlayers: BotEntityView[],
     dayVotes: Record<string, string>,
     elapsedDayMs: number,
-    botsActive: boolean,
+    behavior: BotBehaviorMode,
     actions: BotActionsBridge,
   ): void {
-    if (!botsActive || elapsedDayMs < 3500) return;
+    if (behavior === 'PASSIVE' || elapsedDayMs < 4000) return;
 
     const alive = allPlayers.filter((p) => p.alive);
     for (const bot of bots) {
@@ -364,32 +488,36 @@ export class BotAIController {
       const others = alive.filter((p) => p.id !== bot.id);
       if (others.length === 0) continue;
 
-      // Daytime role actions for bots
       if (bot.role === 'intendente' && !bot.isRevealedIntendente && elapsedDayMs > 4500) {
         actions.intendenteReveal(bot.id);
       }
 
-      if (bot.role === 'pombero' && elapsedDayMs > 4000 && elapsedDayMs < 5000) {
-        const nonWolves = others.filter((p) => p.role && !getRoleDef(p.role).isWolf);
+      if (bot.role === 'pombero' && elapsedDayMs > 4500 && elapsedDayMs < 5500) {
+        const nonWolves = others.filter(
+          (p) => p.role && !getRoleDef(p.role).isWolf && !(behavior === 'IGNORE_HOST' && p.isHost),
+        );
         if (nonWolves.length > 0) {
           const target = nonWolves[Math.floor(Math.random() * nonWolves.length)];
           actions.pomberoWhistle(bot.id, target.id);
         }
       }
 
-      if (bot.role === 'comisario' && elapsedDayMs > 4000 && elapsedDayMs < 5000) {
-        const suspect = others[Math.floor(Math.random() * others.length)];
-        actions.comisarioJail(bot.id, suspect.id);
+      if (bot.role === 'comisario' && elapsedDayMs > 4500 && elapsedDayMs < 5500) {
+        const candidates = others.filter((p) => !(behavior === 'IGNORE_HOST' && p.isHost));
+        if (candidates.length > 0) {
+          const suspect = candidates[Math.floor(Math.random() * candidates.length)];
+          actions.comisarioJail(bot.id, suspect.id);
+        }
       }
 
-      // Voting
-      if (!dayVotes[bot.id] && elapsedDayMs > 6000) {
-        // 65% vote for a suspect (non-ally), 35% Skip so meetings feel lively
-        if (Math.random() < 0.65) {
+      if (!dayVotes[bot.id] && elapsedDayMs > 7000) {
+        if (Math.random() < 0.6) {
           const roleDef = getRoleDef(bot.role);
-          const pool = roleDef.isWolf
-            ? others.filter((p) => !(p.role && getRoleDef(p.role).isWolf))
-            : others;
+          const pool = others.filter((p) => {
+            if (behavior === 'IGNORE_HOST' && p.isHost) return false;
+            if (roleDef.isWolf && p.role && getRoleDef(p.role).isWolf) return false;
+            return true;
+          });
           const pickFrom = pool.length > 0 ? pool : others;
           const target = pickFrom[Math.floor(Math.random() * pickFrom.length)];
           actions.vote(bot.id, target.id);

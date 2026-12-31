@@ -10,6 +10,7 @@ Respetar estrictamente `SHARED_CONTRACT.md`:
 - **PC 1 (Dev) modifica únicamente:** `/src`, `/server`, `/supabase`, `index.html`, `package.json`, `vite.config.ts`, `manifest.json` (plus `tsconfig.json`, `.gitignore`, docs raíz).
 - **PC 2 (Arte) modifica únicamente:** `/art-source`, `/art-references`, `/public/assets`.
 - **Invariante crítico:** Nunca crear ni commitear archivos dentro de `/public/assets`. Todo el juego carga `/assets/...` dinámicamente y recurre a `AssetFallbackLoader` cuando un archivo no existe. Cuando PC 2 mergee `/public/assets`, los sprites Aseprite y el mapa Tiled real reemplazan a los placeholders automáticamente sin tocar código.
+- **Regla de nuevos sprites:** A partir de ahora, **NO crear sprites nuevos por código procedural**. Cada vez que se necesite un sprite, VFX, edificio o elemento de UI nuevo, agregarlo a `SPEC_ARTE_PC2.md` respetando el orden de prioridad (1. Roles y VFX -> 2. Edificios, tilesets reutilizables, luces y ambiente -> 3. Menú, transiciones, chats y botones). Los sprites de **Prioridad 3** quedan únicamente anotados en `SPEC_ARTE_PC2.md` y **NO se aplican en código** hasta que el agente de specs lo pida expresamente. Los VFX/ambiente de Prioridades 1 y 2 marcados `[ACTIVO EN CÓDIGO]` ya están conectados al loader/escena y cobran vida automáticamente en cuanto PC 2 exporte sus archivos a `/public/assets/sprites/vfx/`.
 
 ---
 

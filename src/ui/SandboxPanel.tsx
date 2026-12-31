@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ZONE_IDS, ZONE_LABELS, type ZoneId } from '../shared/contract.ts';
-import type { ClientInput, GameStateSnapshot, RoleId } from '../shared/types.ts';
+import type { BotBehaviorMode, ClientInput, GameStateSnapshot, RoleId } from '../shared/types.ts';
 import { ALL_ROLE_IDS, ROLE_DEFINITIONS } from '../game/roles/index.ts';
 
 interface SandboxPanelProps {
@@ -8,6 +8,7 @@ interface SandboxPanelProps {
   debugDisableFog: boolean;
   onToggleFog: () => void;
   onSendInput: (input: ClientInput) => void;
+  onLeaveToHome: () => void;
 }
 
 export function SandboxPanel({
@@ -15,6 +16,7 @@ export function SandboxPanel({
   debugDisableFog,
   onToggleFog,
   onSendInput,
+  onLeaveToHome,
 }: SandboxPanelProps) {
   const [open, setOpen] = useState(false);
 
@@ -22,7 +24,14 @@ export function SandboxPanel({
 
   if (!open) {
     return (
-      <div className="fixed right-3 top-16 z-40">
+      <div className="fixed right-3 top-16 z-40 flex items-center gap-2">
+        <button
+          type="button"
+          onClick={onLeaveToHome}
+          className="min-h-11 rounded-md border border-[#6b3434] bg-[#2a1717]/95 px-3 text-xs font-semibold text-[#ffd8d8] shadow-lg hover:bg-[#3d2020]"
+        >
+          Volver al Inicio
+        </button>
         <button
           type="button"
           onClick={() => setOpen(true)}
@@ -48,13 +57,22 @@ export function SandboxPanel({
             Fase: {state.phase} · Noche {state.nightNumber} {state.isFullMoon ? '(Luna Llena)' : ''}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setOpen(false)}
-          className="min-h-10 rounded border border-[#544538] px-2.5 text-xs text-[#cbbca6] hover:bg-[#332a21]"
-        >
-          Ocultar
-        </button>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={onLeaveToHome}
+            className="min-h-10 rounded border border-[#6b3434] bg-[#2a1717] px-2.5 text-xs font-semibold text-[#ffd8d8] hover:bg-[#3d2020]"
+          >
+            Inicio
+          </button>
+          <button
+            type="button"
+            onClick={() => setOpen(false)}
+            className="min-h-10 rounded border border-[#544538] px-2.5 text-xs text-[#cbbca6] hover:bg-[#332a21]"
+          >
+            Ocultar
+          </button>
+        </div>
       </header>
 
       <div className="flex-1 space-y-3 overflow-y-auto p-3.5">
@@ -112,6 +130,28 @@ export function SandboxPanel({
           </select>
         </div>
 
+        {/* Bot AI behavior mode */}
+        <div className="space-y-1">
+          <label htmlFor="sb-bots" className="block font-semibold text-[#e6b85c]">
+            Comportamiento de los bots
+          </label>
+          <select
+            id="sb-bots"
+            value={state.settings.botBehavior}
+            onChange={(e) =>
+              onSendInput({
+                type: 'UPDATE_SETTINGS',
+                settings: { botBehavior: e.target.value as BotBehaviorMode },
+              })
+            }
+            className="min-h-10 w-full rounded border border-[#544538] bg-[#14110e] px-2.5 text-xs text-[#f3ead8]"
+          >
+            <option value="IGNORE_HOST">Realistas entre ellos (no me atacan)</option>
+            <option value="REALISTIC">Realistas (pueden perseguirme con visión real)</option>
+            <option value="PASSIVE">Quietos (para probar rangos y poderes)</option>
+          </select>
+        </div>
+
         {/* Quick simulation controls */}
         <div className="grid grid-cols-2 gap-1.5">
           <button
@@ -155,22 +195,6 @@ export function SandboxPanel({
             onClick={() =>
               onSendInput({
                 type: 'UPDATE_SETTINGS',
-                settings: { botsActive: !state.settings.botsActive },
-              })
-            }
-            className={`min-h-10 rounded border px-2 font-semibold ${
-              state.settings.botsActive
-                ? 'border-[#b85a32] bg-[#362219] text-[#ffdcc9]'
-                : 'border-[#4a3d32] bg-[#231e19] text-[#cbbca6]'
-            }`}
-          >
-            Bots: {state.settings.botsActive ? 'Activos' : 'Quietos'}
-          </button>
-          <button
-            type="button"
-            onClick={() =>
-              onSendInput({
-                type: 'UPDATE_SETTINGS',
                 settings: { sandboxPauseWin: !state.settings.sandboxPauseWin },
               })
             }
@@ -189,12 +213,33 @@ export function SandboxPanel({
           </button>
           <button
             type="button"
+            onClick={() => onSendInput({ type: 'SANDBOX_REVIVE_ALL' })}
+            className="min-h-10 rounded border border-[#387a57] bg-[#193626] px-2 font-bold text-[#b8f7d0] hover:bg-[#224a34]"
+          >
+            Revivir a todos
+          </button>
+          <button
+            type="button"
+            onClick={() => onSendInput({ type: 'SANDBOX_CLEAR_UMBANDA' })}
+            className="min-h-10 rounded border border-[#3c6e55] bg-[#182920] px-2 font-semibold text-[#c5f0d8] hover:bg-[#213b2d]"
+          >
+            Limpiar Umbanda
+          </button>
+          <button
+            type="button"
             onClick={() =>
               onSendInput({ type: 'SANDBOX_TOGGLE_ALIVE', targetId: state.self.playerId })
             }
             className="min-h-10 rounded border border-[#6b3434] bg-[#2a1a24] px-2 font-semibold text-[#f2d4ff] hover:bg-[#3b2333]"
           >
             {selfRoster?.alive ? 'Morir (Espectar)' : 'Revivirme'}
+          </button>
+          <button
+            type="button"
+            onClick={() => onSendInput({ type: 'RETURN_TO_LOBBY' })}
+            className="min-h-10 rounded border border-[#544538] bg-[#241e18] px-2 font-semibold text-[#e5d8c3] hover:bg-[#332a22]"
+          >
+            Ir al Lobby
           </button>
         </div>
 

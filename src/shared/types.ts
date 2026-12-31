@@ -21,6 +21,8 @@ export type RoleId =
 
 export type FacingDir = 'down' | 'up' | 'left' | 'right';
 
+export type BotBehaviorMode = 'REALISTIC' | 'IGNORE_HOST' | 'PASSIVE';
+
 export interface RoomSettings {
   gameMode: GameMode;
   nightDurationSec: number;
@@ -32,8 +34,9 @@ export interface RoomSettings {
   sandboxMode: boolean;
   /** In Sandbox mode, prevents automatic GAME_OVER so tester can keep experimenting. */
   sandboxPauseWin: boolean;
-  /** Controls whether bots actively play/kill each other or stand still for controlled testing. */
+  /** Controls whether bots play realistically, ignore the Host while fighting each other, or stand still. */
   botsActive: boolean;
+  botBehavior: BotBehaviorMode;
 }
 
 export interface ChatMessage {
@@ -246,6 +249,8 @@ export type ClientInput =
   | { type: 'SANDBOX_TELEPORT_ZONE'; targetId: string; zoneId: ZoneId | 'ritual_altar' }
   | { type: 'SANDBOX_BRING_PLAYER'; targetId: string }
   | { type: 'SANDBOX_TOGGLE_ALIVE'; targetId: string }
+  | { type: 'SANDBOX_REVIVE_ALL' }
+  | { type: 'SANDBOX_CLEAR_UMBANDA' }
   | { type: 'SANDBOX_TOGGLE_FULL_MOON' }
   | { type: 'SANDBOX_RESET_COOLDOWNS' }
   | { type: 'SANDBOX_TOGGLE_CONVERT'; targetId: string }

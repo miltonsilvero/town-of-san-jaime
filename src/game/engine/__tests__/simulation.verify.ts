@@ -4,6 +4,7 @@ import {
   extractMapMetadata,
   getFallbackTiledMap,
   getZoneAtPoint,
+  hasLineOfSight,
   isPointWalkable,
 } from '../../../shared/mapData.ts';
 import { GameSimulation } from '../GameSimulation.ts';
@@ -343,18 +344,54 @@ function assertBotCombatAndKills(): void {
   assert.equal(sim.getPhase(), 'NIGHT', 'START_SANDBOX should jump straight into playable NIGHT');
   assert.equal(sim.getPlayerIds().length, 11, 'START_SANDBOX must populate 11 actors covering all roles');
 
-  // Keep host safe out of combat (kill or jail isn't needed; just step 45s of bot night AI!)
-  const initialAlive = sim.getSnapshotFor('host').roster.filter((r) => r.alive).length;
-  for (let i = 0; i < 450; i++) {
-    sim.step(100, (now.t += 100));
-  }
-  const afterAlive = sim.getSnapshotFor('host').roster.filter((r) => r.alive).length;
-  assert.ok(
-    afterAlive < initialAlive,
-    `Bots must actively hunt and kill each other at night (alive remained ${afterAlive}/${initialAlive})`,
+  // Verify line-of-sight blocks vision across solid building walls
+  const meta = sim.getMapMetadata();
+  const iglesia = meta.zones.find((z) => z.zoneId === 'iglesia')!;
+  assert.equal(
+    hasLineOfSight(meta, iglesia.x + 64, iglesia.y + 64, iglesia.x - 48, iglesia.y + 64),
+    false,
+    'Line of sight must be blocked by solid building walls',
   );
 
-  console.log(`PASS [7/8]: Autonomous Bot AI combat & kills (${initialAlive - afterAlive} kills in 45s)`);
+  // During first 7s grace period, nobody should be spawn-killed instantly!
+  const initialAlive = sim.getSnapshotFor('host').roster.filter((r) => r.alive).length;
+  for (let i = 0; i < 70; i++) {
+    sim.step(100, (now.t += 100));
+  }
+  const afterGraceAlive = sim.getSnapshotFor('host').roster.filter((r) => r.alive).length;
+  assert.equal(
+    afterGraceAlive,
+    initialAlive,
+    'No bot kills should occur during the 8s night-start grace period',
+  );
+
+  // Over a realistic 70s night, bots organically encounter and kill each other while leaving Host alive in IGNORE_HOST
+  for (let i = 0; i < 700; i++) {
+    sim.step(100, (now.t += 100));
+  }
+  const snap = sim.getSnapshotFor('host');
+  const afterAlive = snap.roster.filter((r) => r.alive).length;
+  const hostAlive = snap.roster.find((r) => r.id === 'host')!.alive;
+  assert.equal(hostAlive, true, 'In Sandbox IGNORE_HOST mode, evil bots must not kill the Host tester');
+  assert.ok(
+    afterAlive < initialAlive,
+    `Realistic bots must still hunt & kill each other over a night (alive remained ${afterAlive}/${initialAlive})`,
+  );
+
+  const convertedCount = snap.roster.filter((r) => r.convertedByUmbanda).length;
+  assert.ok(
+    convertedCount <= 1,
+    `Lider Umbanda must convert at most 1 player per night, got ${convertedCount}`,
+  );
+
+  // Verify SANDBOX_REVIVE_ALL revives all dead bots at once
+  sim.handleInput('host', { type: 'SANDBOX_REVIVE_ALL' });
+  const revivedAlive = sim.getSnapshotFor('host').roster.filter((r) => r.alive).length;
+  assert.equal(revivedAlive, initialAlive, 'SANDBOX_REVIVE_ALL must revive every dead player');
+
+  console.log(
+    `PASS [7/8]: Realistic Bot AI (0 kills in 7s grace, ${initialAlive - afterAlive} organic kills in 70s, Umbanda <=1/night, Revive All OK)`,
+  );
 }
 
 function assertSandboxSpectatorGhostChatAndRoster(): void {

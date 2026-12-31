@@ -10,17 +10,25 @@ export function DuskOverlay({ state }: { state: GameStateSnapshot }) {
   const roleDef = state.self.role ? getRoleDef(state.self.role) : null;
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#0d0c10]/94 p-6 text-center">
+    <div
+      className={`fixed inset-0 z-40 flex items-center justify-center p-6 text-center ${
+        state.isFullMoon ? 'bg-[#09101f]/95' : 'bg-[#120d0c]/95'
+      }`}
+    >
       <div className="max-w-md space-y-4">
-        <p className="text-xs font-semibold uppercase tracking-widest text-[#d4976a]">
-          Noche {state.nightNumber} {state.isFullMoon ? '· Luna Llena' : ''}
+        <p
+          className={`text-xs font-semibold uppercase tracking-widest ${
+            state.isFullMoon ? 'text-[#9ec5f0]' : 'text-[#d4976a]'
+          }`}
+        >
+          Noche {state.nightNumber} {state.isFullMoon ? '· Luna Llena' : '· Cae la tarde'}
         </p>
         <h1 className="font-display text-3xl font-bold text-[#f7efe0] sm:text-4xl">
           Anochece en San Jaime...
         </h1>
         {state.isFullMoon && (
           <p className="rounded border border-[#4e6f91] bg-[#172536] px-3 py-2 text-xs text-[#cfe4fb]">
-            Luna Llena: el Lobizón Alfa despierta su furia mortal.
+            Luna Llena sobre el pueblo: el Lobizón Alfa despierta su furia mortal.
           </p>
         )}
         {roleDef && (
@@ -43,16 +51,19 @@ export function DawnOverlay({ state }: { state: GameStateSnapshot }) {
   if (!inBlackCut) {
     return (
       <div className="pointer-events-none fixed inset-x-0 top-6 z-30 flex justify-center">
-        <div className="rounded-md border border-[#544538] bg-[#181512]/90 px-4 py-2 text-xs font-semibold text-[#f3ead8]">
-          Los vecinos se reúnen en la Plaza Central...
+        <div className="rounded-md border border-[#785e32] bg-[#211a12]/92 px-4 py-2 text-xs font-semibold text-[#f7e7c4]">
+          Día {state.nightNumber}: los vecinos se reúnen en la Plaza Central...
         </div>
       </div>
     );
   }
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black p-6 text-center">
-      <div className="space-y-2">
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#0f0b08] p-6 text-center">
+      <div className="space-y-2 border-y border-[#5c4529] px-6 py-5">
+        <p className="text-xs font-semibold uppercase tracking-widest text-[#e6b85c]">
+          Día {state.nightNumber}
+        </p>
         <h1 className="font-display text-3xl font-bold text-[#f7efe0] sm:text-4xl">
           Amanece en San Jaime...
         </h1>
