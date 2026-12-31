@@ -89,6 +89,7 @@ const DEFAULT_SETTINGS: RoomSettings = {
   sandboxMode: false,
   sandboxPauseWin: false,
   botsActive: true,
+  botBehavior: 'REALISTIC',
 };
 
 const DUSK_DURATION_MS = 4500;
@@ -381,8 +382,17 @@ export class GameSimulation {
             this.syncBots(botCount);
           }
         } else if (this.settings.sandboxMode) {
-          // Allow live toggling of botsActive and sandboxPauseWin while testing
-          if (typeof rest.botsActive === 'boolean') this.settings.botsActive = rest.botsActive;
+          // Allow live toggling of botBehavior, botsActive and sandboxPauseWin while testing
+          if (rest.botBehavior) {
+            this.settings.botBehavior = rest.botBehavior;
+            this.settings.botsActive = rest.botBehavior !== 'PASSIVE';
+          }
+          if (typeof rest.botsActive === 'boolean') {
+            this.settings.botsActive = rest.botsActive;
+            if (!rest.botBehavior) {
+              this.settings.botBehavior = rest.botsActive ? 'REALISTIC' : 'PASSIVE';
+            }
+          }
           if (typeof rest.sandboxPauseWin === 'boolean') this.settings.sandboxPauseWin = rest.sandboxPauseWin;
         }
         return;
@@ -396,6 +406,8 @@ export class GameSimulation {
         }
         this.settings.sandboxMode = false;
         this.settings.sandboxPauseWin = false;
+        this.settings.botBehavior = 'REALISTIC';
+        this.settings.botsActive = true;
         this.startMatch(player.id);
         return;
       }
@@ -408,12 +420,15 @@ export class GameSimulation {
         this.settings.sandboxMode = true;
         this.settings.sandboxPauseWin = true;
         this.settings.botsActive = true;
+        // Default in Sandbox: realistic town where bots roam & fight each other without instakilling the tester
+        this.settings.botBehavior = 'IGNORE_HOST';
         this.settings.nightDurationSec = 180;
         this.settings.dayDurationSec = 180;
         this.startMatch(player.id);
-        // Skip DUSK delay in sandbox so tester drops straight into playable NIGHT
         this.enterNight();
-        this.pushSystemChat('Entorno de Pruebas activo: los 11 roles están en juego. Usa el Panel de Pruebas para cambiar roles, zonas y estados.');
+        this.pushSystemChat(
+          'Entorno de Pruebas activo: bots en modo realista (se pelean entre sí sin molestarte). Cambia a "Realistas" en el Panel de Pruebas si quieres que también te persigan.',
+        );
         return;
       }
 
@@ -437,6 +452,17 @@ export class GameSimulation {
         if (!player.isHost || !this.settings.sandboxMode) return;
         const target = this.players.get(input.targetId);
         if (!target) return;
+        // Avoid duplicating unique roles like lider_umbanda onto a bot when Host switches to it
+        if (input.role === 'lider_umbanda') {
+          for (const other of this.players.values()) {
+            if (other.id !== target.id && other.isBot && other.role === 'lider_umbanda') {
+              other.role = 'pueblerino';
+              other.umbandaHolding = false;
+              other.umbandaTargetId = null;
+              other.umbandaProgressMs = 0;
+            }
+          }
+        }
         target.role = input.role;
         target.abilityCooldownUntil = 0;
         target.curanderaProtectedId = null;
@@ -447,6 +473,8 @@ export class GameSimulation {
         target.alfaFullMoonUsedTonight = false;
         target.umbandaCompletedTonight = false;
         target.umbandaProgressMs = 0;
+        target.umbandaTargetId = null;
+        target.umbandaHolding = false;
         target.transformUntil = 0;
         // Assign a fresh night task if switching to a Pueblo role during night
         if (getRoleDef(input.role).faction === 'PUEBLO' && !target.nightTask && this.mapMeta.taskPoints.length > 0) {
@@ -522,6 +550,44 @@ export class GameSimulation {
         return;
       }
 
+      case 'SANDBOX_REVIVE_ALL': {
+        if (!player.isHost || !this.settings.sandboxMode) return;
+        let revived = 0;
+        for (const p of this.players.values()) {
+          if (!p.alive) {
+            p.alive = true;
+            revived++;
+          }
+          p.nightWolfHits = 0;
+          p.isJailed = false;
+        }
+        this.activeJailedPlayerId = null;
+        this.pushNotice(
+          player,
+          revived > 0 ? `Revivieron ${revived} jugador(es). Todos están vivos.` : 'Todos los jugadores ya estaban vivos.',
+          'success',
+        );
+        return;
+      }
+
+      case 'SANDBOX_CLEAR_UMBANDA': {
+        if (!player.isHost || !this.settings.sandboxMode) return;
+        let cleared = 0;
+        for (const p of this.players.values()) {
+          if (p.convertedByUmbanda) {
+            p.convertedByUmbanda = false;
+            cleared++;
+          }
+          p.umbandaProgressMs = 0;
+          p.umbandaTargetId = null;
+          p.umbandaHolding = false;
+          p.umbandaCompletedTonight = false;
+        }
+        this.ritualState = 'ritual_idle';
+        this.pushNotice(player, `Conversiones Umbanda limpiadas (${cleared} liberados).`, 'info');
+        return;
+      }
+
       case 'SANDBOX_TOGGLE_FULL_MOON': {
         if (!player.isHost || !this.settings.sandboxMode) return;
         this.isFullMoon = !this.isFullMoon;
@@ -543,7 +609,11 @@ export class GameSimulation {
           p.comisarioExecuteUsed = false;
           p.alfaFullMoonUsedTonight = false;
           p.umbandaCompletedTonight = false;
+          p.umbandaProgressMs = 0;
+          p.umbandaTargetId = null;
+          p.umbandaHolding = false;
         }
+        this.ritualState = 'ritual_idle';
         this.pushNotice(player, 'Cooldowns y usos por noche/partida reiniciados.', 'success');
         return;
       }
@@ -745,6 +815,14 @@ export class GameSimulation {
         if (this.phase !== 'DAY_MEETING' || !player.alive || player.role !== 'intendente') return;
         if (player.isRevealedIntendente) return;
         player.isRevealedIntendente = true;
+        this.emitVfx({
+          key: 'vfx_sello_intendente',
+          anim: 'reveal',
+          x: player.x,
+          y: player.y - 12,
+          expiresAt: this.now + 1600,
+          targetPlayerId: player.id,
+        });
         this.pushSystemChat(`${player.name} se reveló como el INTENDENTE de San Jaime. Su voto ahora vale x2.`);
         return;
       }
@@ -797,6 +875,14 @@ export class GameSimulation {
           if (target.convertedByUmbanda) {
             target.convertedByUmbanda = false;
             freedCount++;
+            this.emitVfx({
+              key: 'vfx_rezo_cura',
+              anim: 'pray',
+              x: target.x,
+              y: target.y,
+              expiresAt: this.now + 1400,
+              targetPlayerId: target.id,
+            });
             this.pushNotice(target, 'Las plegarias del Cura te liberaron de la influencia Umbanda.', 'success');
           }
         }
@@ -824,6 +910,13 @@ export class GameSimulation {
           return;
         }
         player.abilityCooldownUntil = this.now + 10000;
+        this.emitVfx({
+          key: 'vfx_punalada_primo',
+          anim: 'stab',
+          x: target.x,
+          y: target.y,
+          expiresAt: this.now + 550,
+        });
         this.emitSound('primo_strike', [player.id, target.id]);
         this.killPlayer(target, 'Emboscado en la oscuridad');
         this.pushNotice(player, 'Eliminaste a tu presa en silencio.', 'success');
@@ -918,9 +1011,20 @@ export class GameSimulation {
       this.isFullMoon &&
       !attacker.alfaFullMoonUsedTonight;
 
+    const wasTransformed = attacker.transformUntil > this.now;
     attacker.transformUntil = this.now + WOLF_TRANSFORM_MS;
     attacker.abilityCooldownUntil = this.now + (attacker.role === 'lobizon_alfa' ? 13000 : 12000);
     this.spawnFootprint(attacker.x, attacker.y);
+    if (!wasTransformed) {
+      this.emitVfx({
+        key: 'vfx_transformacion_lobizon',
+        anim: 'morph',
+        x: attacker.x,
+        y: attacker.y,
+        expiresAt: this.now + 600,
+        targetPlayerId: attacker.id,
+      });
+    }
     this.emitSound('wolf_strike');
 
     // Primo Juan immunity
@@ -954,9 +1058,23 @@ export class GameSimulation {
     if (canUseFullMoon) {
       attacker.alfaFullMoonUsedTonight = true;
       target.nightWolfHits = needed;
+      this.emitVfx({
+        key: 'vfx_furia_luna_llena',
+        anim: 'burst',
+        x: target.x,
+        y: target.y,
+        expiresAt: this.now + 900,
+      });
       this.killPlayer(target, 'Desgarrado en noche de Luna Llena');
       this.pushNotice(attacker, 'Furia de Luna Llena: acabaste con la presa de un golpe.', 'success');
     } else {
+      this.emitVfx({
+        key: 'vfx_zarpazo',
+        anim: 'slash',
+        x: target.x,
+        y: target.y,
+        expiresAt: this.now + 550,
+      });
       const dmg = attacker.role === 'lobizon_alfa' ? 2 : 1;
       target.nightWolfHits += dmg;
       if (target.nightWolfHits >= needed) {
@@ -1012,6 +1130,13 @@ export class GameSimulation {
         (p) => p.alive && p.convertedByUmbanda && p.id !== player.id,
       );
       for (const follower of convertedFollowers) {
+        this.emitVfx({
+          key: 'vfx_cadena_umbanda',
+          anim: 'break',
+          x: follower.x,
+          y: follower.y,
+          expiresAt: this.now + 1100,
+        });
         this.pushNotice(follower, 'El Líder Umbanda murió y su vínculo te arrastró con él.', 'danger');
         this.killPlayer(follower, 'Cayó al morir el Líder Umbanda');
       }
@@ -1381,12 +1506,15 @@ export class GameSimulation {
       return finish('PRIMO_JUAN', 'Primo Juan dominó la noche como último cazador en pie.');
     }
 
+    const aliveCura = alive.filter((p) => p.role === 'cura' && !p.convertedByUmbanda);
+
     if (
       aliveUmbanda.length > 0 &&
       (aliveUmbanda.length === alive.length ||
         (aliveUmbanda.length > alive.length - aliveUmbanda.length &&
           aliveWolves.length === 0 &&
-          alivePrimo.length === 0))
+          alivePrimo.length === 0 &&
+          aliveCura.length === 0))
     ) {
       return finish('UMBANDA', 'La secta del Líder Umbanda tomó el control de San Jaime.');
     }
@@ -1437,13 +1565,15 @@ export class GameSimulation {
     if (this.phase === 'NIGHT') {
       const all = Array.from(this.players.values());
       const bots = all.filter((p) => p.isBot);
+      const effectiveBehavior = this.settings.botsActive ? this.settings.botBehavior : 'PASSIVE';
       this.botAI.stepNight(
         bots,
         all,
         this.mapMeta,
         this.now,
+        this.now - this.phaseStartedAt,
         this.isFullMoon,
-        this.settings.botsActive,
+        effectiveBehavior,
         this.makeBotBridge(),
       );
       this.stepMovementAndAbilities(dtMs);
@@ -1476,12 +1606,13 @@ export class GameSimulation {
     if (this.phase === 'DAY_MEETING') {
       const all = Array.from(this.players.values());
       const bots = all.filter((p) => p.isBot);
+      const effectiveBehavior = this.settings.botsActive ? this.settings.botBehavior : 'PASSIVE';
       this.botAI.stepDay(
         bots,
         all,
         this.dayVotes,
         this.now - this.phaseStartedAt,
-        this.settings.botsActive,
+        effectiveBehavior,
         this.makeBotBridge(),
       );
       if (this.now >= this.phaseEndsAt) {
@@ -1586,22 +1717,33 @@ export class GameSimulation {
         }
       }
 
-      // Lider Umbanda ritual hold (10s accumulated, NEVER resets on release)
+      // Lider Umbanda ritual hold (10s accumulated, NEVER resets on release; max 1 conversion per night)
       if (p.role === 'lider_umbanda') {
         if (p.umbandaCompletedTonight) {
+          p.umbandaHolding = false;
           ritualCompletedAny = true;
         } else {
           const atAltar = dist(p.x, p.y, this.mapMeta.ritualAltar.x, this.mapMeta.ritualAltar.y) <= 72;
-          if (!atAltar) {
+          if (!atAltar || p.moving) {
             p.umbandaHolding = false;
           }
           const target = p.umbandaTargetId ? this.players.get(p.umbandaTargetId) : null;
-          if (p.umbandaHolding && atAltar && target && target.alive && !target.isJailed && !target.convertedByUmbanda) {
+          if (
+            p.umbandaHolding &&
+            atAltar &&
+            !p.moving &&
+            target &&
+            target.alive &&
+            !target.isJailed &&
+            target.role !== 'lider_umbanda' &&
+            !target.convertedByUmbanda
+          ) {
             ritualHoldingActive = true;
             p.umbandaProgressMs = Math.min(UMBANDA_RITUAL_MS, p.umbandaProgressMs + dtMs);
             if (p.umbandaProgressMs >= UMBANDA_RITUAL_MS) {
               p.umbandaCompletedTonight = true;
               p.umbandaHolding = false;
+              p.umbandaTargetId = null;
               target.convertedByUmbanda = true;
               ritualCompletedAny = true;
               this.emitSound('ritual_complete');
