@@ -1,0 +1,153 @@
+{ "frames": [
+   {
+    "filename": "char_lobizon 0.aseprite",
+    "frame": { "x": 66, "y": 0, "w": 22, "h": 30 },
+    "rotated": false,
+    "trimmed": true,
+    "spriteSourceSize": { "x": 5, "y": 2, "w": 22, "h": 30 },
+    "sourceSize": { "w": 32, "h": 32 },
+    "duration": 350
+   },
+   {
+    "filename": "char_lobizon 1.aseprite",
+    "frame": { "x": 66, "y": 60, "w": 22, "h": 29 },
+    "rotated": false,
+    "trimmed": true,
+    "spriteSourceSize": { "x": 5, "y": 3, "w": 22, "h": 29 },
+    "sourceSize": { "w": 32, "h": 32 },
+    "duration": 350
+   },
+   {
+    "filename": "char_lobizon 2.aseprite",
+    "frame": { "x": 66, "y": 30, "w": 22, "h": 30 },
+    "rotated": false,
+    "trimmed": true,
+    "spriteSourceSize": { "x": 5, "y": 2, "w": 22, "h": 30 },
+    "sourceSize": { "w": 32, "h": 32 },
+    "duration": 140
+   },
+   {
+    "filename": "char_lobizon 3.aseprite",
+    "frame": { "x": 0, "y": 0, "w": 22, "h": 31 },
+    "rotated": false,
+    "trimmed": true,
+    "spriteSourceSize": { "x": 5, "y": 1, "w": 22, "h": 31 },
+    "sourceSize": { "w": 32, "h": 32 },
+    "duration": 140
+   },
+   {
+    "filename": "char_lobizon 4.aseprite",
+    "frame": { "x": 0, "y": 31, "w": 22, "h": 30 },
+    "rotated": false,
+    "trimmed": true,
+    "spriteSourceSize": { "x": 5, "y": 2, "w": 22, "h": 30 },
+    "sourceSize": { "w": 32, "h": 32 },
+    "duration": 140
+   },
+   {
+    "filename": "char_lobizon 5.aseprite",
+    "frame": { "x": 0, "y": 0, "w": 22, "h": 31 },
+    "rotated": false,
+    "trimmed": true,
+    "spriteSourceSize": { "x": 5, "y": 1, "w": 22, "h": 31 },
+    "sourceSize": { "w": 32, "h": 32 },
+    "duration": 140
+   },
+   {
+    "filename": "char_lobizon 6.aseprite",
+    "frame": { "x": 20, "y": 61, "w": 20, "h": 30 },
+    "rotated": false,
+    "trimmed": true,
+    "spriteSourceSize": { "x": 6, "y": 2, "w": 20, "h": 30 },
+    "sourceSize": { "w": 32, "h": 32 },
+    "duration": 140
+   },
+   {
+    "filename": "char_lobizon 7.aseprite",
+    "frame": { "x": 0, "y": 61, "w": 20, "h": 31 },
+    "rotated": false,
+    "trimmed": true,
+    "spriteSourceSize": { "x": 6, "y": 1, "w": 20, "h": 31 },
+    "sourceSize": { "w": 32, "h": 32 },
+    "duration": 140
+   },
+   {
+    "filename": "char_lobizon 8.aseprite",
+    "frame": { "x": 40, "y": 61, "w": 20, "h": 30 },
+    "rotated": false,
+    "trimmed": true,
+    "spriteSourceSize": { "x": 6, "y": 2, "w": 20, "h": 30 },
+    "sourceSize": { "w": 32, "h": 32 },
+    "duration": 140
+   },
+   {
+    "filename": "char_lobizon 9.aseprite",
+    "frame": { "x": 0, "y": 61, "w": 20, "h": 31 },
+    "rotated": false,
+    "trimmed": true,
+    "spriteSourceSize": { "x": 6, "y": 1, "w": 20, "h": 31 },
+    "sourceSize": { "w": 32, "h": 32 },
+    "duration": 140
+   },
+   {
+    "filename": "char_lobizon 10.aseprite",
+    "frame": { "x": 22, "y": 31, "w": 22, "h": 30 },
+    "rotated": false,
+    "trimmed": true,
+    "spriteSourceSize": { "x": 3, "y": 2, "w": 22, "h": 30 },
+    "sourceSize": { "w": 32, "h": 32 },
+    "duration": 140
+   },
+   {
+    "filename": "char_lobizon 11.aseprite",
+    "frame": { "x": 22, "y": 0, "w": 22, "h": 31 },
+    "rotated": false,
+    "trimmed": true,
+    "spriteSourceSize": { "x": 3, "y": 1, "w": 22, "h": 31 },
+    "sourceSize": { "w": 32, "h": 32 },
+    "duration": 140
+   },
+   {
+    "filename": "char_lobizon 12.aseprite",
+    "frame": { "x": 44, "y": 31, "w": 22, "h": 30 },
+    "rotated": false,
+    "trimmed": true,
+    "spriteSourceSize": { "x": 3, "y": 2, "w": 22, "h": 30 },
+    "sourceSize": { "w": 32, "h": 32 },
+    "duration": 140
+   },
+   {
+    "filename": "char_lobizon 13.aseprite",
+    "frame": { "x": 44, "y": 0, "w": 22, "h": 31 },
+    "rotated": false,
+    "trimmed": true,
+    "spriteSourceSize": { "x": 3, "y": 1, "w": 22, "h": 31 },
+    "sourceSize": { "w": 32, "h": 32 },
+    "duration": 140
+   },
+   {
+    "filename": "char_lobizon 14.aseprite",
+    "frame": { "x": 60, "y": 89, "w": 26, "h": 14 },
+    "rotated": false,
+    "trimmed": true,
+    "spriteSourceSize": { "x": 2, "y": 17, "w": 26, "h": 14 },
+    "sourceSize": { "w": 32, "h": 32 },
+    "duration": 1000
+   }
+ ],
+ "meta": {
+  "app": "http://www.aseprite.org/",
+  "version": "1.3.18.7-dev",
+  "image": "char_lobizon.png",
+  "format": "RGBA8888",
+  "size": { "w": 88, "h": 103 },
+  "scale": "1",
+  "frameTags": [
+   { "name": "idle", "from": 0, "to": 1, "direction": "forward", "color": "#000000ff" },
+   { "name": "walk_down", "from": 2, "to": 5, "direction": "forward", "color": "#000000ff" },
+   { "name": "walk_up", "from": 6, "to": 9, "direction": "forward", "color": "#000000ff" },
+   { "name": "walk_side", "from": 10, "to": 13, "direction": "forward", "color": "#000000ff" },
+   { "name": "dead", "from": 14, "to": 14, "direction": "forward", "color": "#000000ff" }
+  ]
+ }
+}
