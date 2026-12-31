@@ -53,9 +53,9 @@ src/
   App.tsx                               # Orquestador React <-> LanWebSocketTransport <-> Phaser <-> UI overlays
 
   shared/
-    contract.ts                         # Keys oficiales (14 chars, 4 VFX), 7 capas Tiled, 10 zone_ids, 4 spawn types
-    types.ts                            # GamePhase, RoleId, ClientInput (incl. SANDBOX_*), GameStateSnapshot, RosterEntry
-    mapData.ts                          # Mapa Tiled fallback 56x42 (32px) + extractMapMetadata() + getZoneAtPoint() + isPointWalkable()
+    contract.ts                         # Keys oficiales (14 chars, VFX de roles/tareas/ambiente), 7 capas, 10 zone_ids, 3 MapLayoutId
+    types.ts                            # GamePhase, RoleId, MapLayoutId, ClientInput (incl. SANDBOX_*), GameStateSnapshot, RosterEntry
+    mapData.ts                          # 3 disposiciones intrincadas 72x54 estilo Polus (clasico/costanera/estacion) + fachadas 3/4 + interiores ricos
 
   network/
     INetworkTransport.ts                # Interfaz desacoplada de red (createRoom, joinRoom, sendInput, onStateUpdate)

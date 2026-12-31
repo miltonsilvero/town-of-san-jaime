@@ -24,10 +24,14 @@ export interface BotEntityView {
   umbandaHolding: boolean;
   taskHolding: boolean;
   nightTask: { x: number; y: number; completed: boolean } | null;
-  transformUntil: number;
+  wolfTransformed: boolean;
+  wolfCanAttackAt: number;
+  wolfRevertAt: number;
+  wolfStrikeUsedTonight: boolean;
 }
 
 export interface BotActionsBridge {
+  wolfTransform: (botId: string) => void;
   wolfAttack: (botId: string, targetId: string, useFullMoon: boolean) => void;
   primoAttack: (botId: string, targetId: string) => void;
   curanderaProtect: (botId: string, targetId: string) => void;
@@ -221,31 +225,40 @@ export class BotAIController {
       bot.taskHolding = false;
       bot.umbandaHolding = false;
 
-      // 1. LOBIZONES: Patrol naturally during grace period; afterwards hunt visible targets with LOS
+      // 1. LOBIZONES: Transform anywhere (10s warmup), stalk visible prey, 1 strike per night, then 5s retreat
       if (roleDef.isWolf && !bot.convertedByUmbanda) {
-        // After attacking & transforming, retreat away from nearby players for a few seconds
-        if (now < mem.retreatUntil) {
-          const nearest = aliveNonJailed.find(
-            (o) => o.id !== bot.id && dist(bot.x, bot.y, o.x, o.y) < 180,
-          );
-          if (nearest) {
-            const move = this.steerToward(
-              bot,
-              bot.x + (bot.x - nearest.x) * 2,
-              bot.y + (bot.y - nearest.y) * 2,
-              meta,
-              mem,
-              false,
+        // Post-strike 5s retreat before reverting to permanent human skin
+        if (bot.wolfStrikeUsedTonight) {
+          if (bot.wolfTransformed && now < mem.retreatUntil) {
+            const nearest = aliveNonJailed.find(
+              (o) => o.id !== bot.id && dist(bot.x, bot.y, o.x, o.y) < 200,
             );
-            bot.inputDx = move.dx * FLEE_SPEED_MULT;
-            bot.inputDy = move.dy * FLEE_SPEED_MULT;
-            continue;
+            if (nearest) {
+              const move = this.steerToward(
+                bot,
+                bot.x + (bot.x - nearest.x) * 2,
+                bot.y + (bot.y - nearest.y) * 2,
+                meta,
+                mem,
+                false,
+              );
+              bot.inputDx = move.dx * FLEE_SPEED_MULT;
+              bot.inputDy = move.dy * FLEE_SPEED_MULT;
+              continue;
+            }
           }
+          this.patrol(bot, meta, mem, now, false);
+          continue;
         }
 
-        if (pastGrace && now >= bot.abilityCooldownUntil && now >= mem.nextAiAttackAt) {
+        if (pastGrace) {
+          // Voluntarily transform after grace so 10s warmup ticks down realistically
+          if (!bot.wolfTransformed && nightElapsedMs >= 11000) {
+            actions.wolfTransform(bot.id);
+          }
+
           let prey: BotEntityView | null = null;
-          let bestDist = 240; // Realistic wolf vision radius
+          let bestDist = 250;
           for (const other of aliveNonJailed) {
             if (other.id === bot.id || !other.role) continue;
             if (behavior === 'IGNORE_HOST' && other.isHost) continue;
@@ -258,11 +271,14 @@ export class BotAIController {
           }
 
           if (prey) {
+            if (!bot.wolfTransformed) {
+              actions.wolfTransform(bot.id);
+            }
             if (mem.chaseTargetId !== prey.id) {
               mem.chaseTargetId = prey.id;
               mem.meleeLockSince = 0;
             }
-            if (bestDist <= 66) {
+            if (bestDist <= 66 && bot.wolfTransformed && now >= bot.wolfCanAttackAt) {
               if (mem.meleeLockSince === 0) mem.meleeLockSince = now;
               if (now - mem.meleeLockSince >= MELEE_WINDUP_MS) {
                 const useFullMoon =
@@ -270,8 +286,8 @@ export class BotAIController {
                 actions.wolfAttack(bot.id, prey.id, useFullMoon);
                 mem.meleeLockSince = 0;
                 mem.chaseTargetId = null;
-                mem.nextAiAttackAt = now + BOT_WOLF_PACING_CD_MS + Math.random() * 4000;
-                mem.retreatUntil = now + 4200;
+                mem.nextAiAttackAt = now + BOT_WOLF_PACING_CD_MS;
+                mem.retreatUntil = now + 5000;
               }
               bot.inputDx = 0;
               bot.inputDy = 0;
@@ -431,7 +447,7 @@ export class BotAIController {
       const nearbyWolf = aliveNonJailed.find(
         (other) =>
           other.id !== bot.id &&
-          other.transformUntil > now &&
+          other.wolfTransformed &&
           dist(bot.x, bot.y, other.x, other.y) < 160 &&
           hasLineOfSight(meta, bot.x, bot.y, other.x, other.y),
       );

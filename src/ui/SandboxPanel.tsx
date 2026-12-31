@@ -1,5 +1,12 @@
 import { useState } from 'react';
-import { ZONE_IDS, ZONE_LABELS, type ZoneId } from '../shared/contract.ts';
+import {
+  MAP_LAYOUT_IDS,
+  MAP_LAYOUT_LABELS,
+  ZONE_IDS,
+  ZONE_LABELS,
+  type MapLayoutId,
+  type ZoneId,
+} from '../shared/contract.ts';
 import type { BotBehaviorMode, ClientInput, GameStateSnapshot, RoleId } from '../shared/types.ts';
 import { ALL_ROLE_IDS, ROLE_DEFINITIONS } from '../game/roles/index.ts';
 
@@ -9,6 +16,7 @@ interface SandboxPanelProps {
   onToggleFog: () => void;
   onSendInput: (input: ClientInput) => void;
   onLeaveToHome: () => void;
+  onOpenRoleInspector: () => void;
 }
 
 export function SandboxPanel({
@@ -17,6 +25,7 @@ export function SandboxPanel({
   onToggleFog,
   onSendInput,
   onLeaveToHome,
+  onOpenRoleInspector,
 }: SandboxPanelProps) {
   const [open, setOpen] = useState(false);
 
@@ -125,6 +134,30 @@ export function SandboxPanel({
             {ZONE_IDS.map((z) => (
               <option key={z} value={z}>
                 {ZONE_LABELS[z]}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {/* Switch map layout live among the 3 Polus-style dispositions */}
+        <div className="space-y-1">
+          <label htmlFor="sb-map" className="block font-semibold text-[#e6b85c]">
+            Cambiar disposición del mapa (3 diseños)
+          </label>
+          <select
+            id="sb-map"
+            value={state.mapLayoutId}
+            onChange={(e) =>
+              onSendInput({
+                type: 'SANDBOX_SWITCH_MAP',
+                layoutId: e.target.value as MapLayoutId,
+              })
+            }
+            className="min-h-10 w-full rounded border border-[#544538] bg-[#14110e] px-2.5 text-xs text-[#f3ead8]"
+          >
+            {MAP_LAYOUT_IDS.map((lid) => (
+              <option key={lid} value={lid}>
+                {MAP_LAYOUT_LABELS[lid].name}
               </option>
             ))}
           </select>
@@ -240,6 +273,13 @@ export function SandboxPanel({
             className="min-h-10 rounded border border-[#544538] bg-[#241e18] px-2 font-semibold text-[#e5d8c3] hover:bg-[#332a22]"
           >
             Ir al Lobby
+          </button>
+          <button
+            type="button"
+            onClick={onOpenRoleInspector}
+            className="col-span-2 min-h-10 rounded border border-[#b85a32] bg-[#362016] px-2 font-bold text-[#ffe6d4] hover:bg-[#4a2b1d]"
+          >
+            Inspector de Roles y Sprites
           </button>
         </div>
 

@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { ZONE_LABELS } from '../shared/contract.ts';
+import { MAP_LAYOUT_LABELS, ZONE_LABELS } from '../shared/contract.ts';
 import type { ClientInput, GameStateSnapshot } from '../shared/types.ts';
 import type { SpectatorConfig } from '../game/scenes/SanJaimeScene.ts';
 import { getRoleDef } from '../game/roles/index.ts';
@@ -12,6 +12,7 @@ interface NightHudProps {
   muted: boolean;
   fullscreenSupported: boolean;
   spectator: SpectatorConfig;
+  umbandaGraveModalSignal: number;
   onChangeSpectator: (next: SpectatorConfig) => void;
   onToggleMute: () => void;
   onToggleFullscreen: () => void;
@@ -34,6 +35,7 @@ export function NightHud({
   muted,
   fullscreenSupported,
   spectator,
+  umbandaGraveModalSignal,
   onChangeSpectator,
   onToggleMute,
   onToggleFullscreen,
@@ -67,10 +69,18 @@ export function NightHud({
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
+  useEffect(() => {
+    if (umbandaGraveModalSignal > 0 && state.self.role === 'lider_umbanda' && !state.self.umbandaCompletedTonight) {
+      setShowUmbandaPick(true);
+    }
+  }, [umbandaGraveModalSignal, state.self.role, state.self.umbandaCompletedTonight]);
+
   const selfPlayer = state.players.find((p) => p.id === state.self.playerId);
   const roleDef = state.self.role ? getRoleDef(state.self.role) : null;
   const secondsLeft = Math.max(0, Math.ceil((state.phaseEndsAt - state.serverTime) / 1000));
   const cooldownSec = Math.max(0, Math.ceil((state.self.abilityCooldownUntil - state.serverTime) / 1000));
+  const wolfWarmupSec = Math.max(0, Math.ceil((state.self.wolfCanAttackAt - state.serverTime) / 1000));
+  const wolfRevertSec = Math.max(0, Math.ceil((state.self.wolfRevertAt - state.serverTime) / 1000));
   const zoneLabel = state.self.currentZone ? ZONE_LABELS[state.self.currentZone] : 'Calles de San Jaime';
 
   const isJailedPrisoner = Boolean(selfPlayer?.isJailed);
@@ -142,6 +152,12 @@ export function NightHud({
             </span>
           )}
           <span className="hidden text-[#cbbca6] sm:inline">· {zoneLabel}</span>
+          <span className="hidden text-[#9c8c78] md:inline">
+            ({MAP_LAYOUT_LABELS[state.mapLayoutId]?.name ?? state.mapLayoutId})
+          </span>
+          <span className="rounded border border-[#5c4a32] bg-[#292116] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#f4ca64]">
+            Tareas: {state.townTasks.completed}/{state.townTasks.totalAssigned} (meta {state.townTasks.quota})
+          </span>
           {selfPlayer && !selfPlayer.alive && (
             <span className="rounded bg-[#4a1c1c] px-2 py-0.5 font-semibold text-[#ffd8d8]">
               Fallecido (Espectador)
@@ -283,20 +299,26 @@ export function NightHud({
               </button>
             )}
 
-            {/* LOBIZONES */}
+            {/* LOBIZONES: Transform from anywhere -> 10s warmup -> 1 strike/night -> 5s revert to fixed human skin */}
             {roleDef?.isWolf && (
               <div className="flex flex-col items-end gap-2">
-                {state.self.alfaFullMoonReady && (
-                  <button
-                    type="button"
-                    disabled={cooldownSec > 0 || !hasTargetInRange}
-                    onClick={() => onSendInput({ type: 'WOLF_ATTACK', useFullMoonKill: true })}
-                    className="min-h-12 rounded-md border border-[#9ec5f0] bg-[#213a59] px-4 py-2.5 text-sm font-bold text-[#eaf4ff] hover:bg-[#2c4e78] disabled:opacity-45"
-                  >
-                    {hasTargetInRange ? 'Furia Luna Llena (1 golpe)' : 'Acércate para Furia Luna Llena'}
-                  </button>
-                )}
-                <div className="flex gap-2">
+                {state.self.alfaFullMoonReady &&
+                  state.self.wolfTransformed &&
+                  !state.self.wolfStrikeUsedTonight && (
+                    <button
+                      type="button"
+                      disabled={wolfWarmupSec > 0 || !hasTargetInRange}
+                      onClick={() => onSendInput({ type: 'WOLF_ATTACK', useFullMoonKill: true })}
+                      className="min-h-12 rounded-md border border-[#9ec5f0] bg-[#213a59] px-4 py-2.5 text-sm font-bold text-[#eaf4ff] hover:bg-[#2c4e78] disabled:opacity-45"
+                    >
+                      {wolfWarmupSec > 0
+                        ? `Furia lista en ${wolfWarmupSec}s`
+                        : hasTargetInRange
+                          ? 'Furia Luna Llena (1 golpe)'
+                          : 'Acércate para Furia Luna Llena'}
+                    </button>
+                  )}
+                <div className="flex flex-wrap justify-end gap-2">
                   <button
                     type="button"
                     onClick={() => setShowWolfChat(true)}
@@ -304,20 +326,37 @@ export function NightHud({
                   >
                     Chat Manada ({state.chats.wolf.length})
                   </button>
-                  <button
-                    type="button"
-                    disabled={cooldownSec > 0 || !hasTargetInRange}
-                    onClick={() => onSendInput({ type: 'WOLF_ATTACK' })}
-                    className="min-h-12 rounded-md bg-[#a63232] px-5 text-sm font-bold text-white hover:bg-[#be3c3c] disabled:opacity-50"
-                  >
-                    {cooldownSec > 0
-                      ? `Recargando (${cooldownSec}s)`
-                      : !hasTargetInRange
-                        ? `Acércate (meta ${state.self.wolfHitsNeeded})`
-                        : state.self.role === 'lobizon_alfa'
-                          ? `Zarpazo Alfa x2 (meta ${state.self.wolfHitsNeeded})`
-                          : `Zarpazo (meta ${state.self.wolfHitsNeeded})`}
-                  </button>
+
+                  {state.self.wolfStrikeUsedTonight ? (
+                    <span className="inline-flex min-h-12 items-center rounded-md border border-[#5e3434] bg-[#261616]/95 px-4 text-xs font-semibold text-[#e6b3b3]">
+                      {state.self.wolfTransformed && wolfRevertSec > 0
+                        ? `Volviendo a forma humana (${wolfRevertSec}s)`
+                        : 'Zarpazo nocturno utilizado (1/1)'}
+                    </span>
+                  ) : !state.self.wolfTransformed ? (
+                    <button
+                      type="button"
+                      onClick={() => onSendInput({ type: 'WOLF_TRANSFORM' })}
+                      className="min-h-12 rounded-md bg-[#8f2929] px-5 text-sm font-bold text-white hover:bg-[#a83232]"
+                    >
+                      Transformarse (10 s para atacar)
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={wolfWarmupSec > 0 || !hasTargetInRange}
+                      onClick={() => onSendInput({ type: 'WOLF_ATTACK' })}
+                      className="min-h-12 rounded-md bg-[#a63232] px-5 text-sm font-bold text-white hover:bg-[#be3c3c] disabled:opacity-50"
+                    >
+                      {wolfWarmupSec > 0
+                        ? `Preparando zarpazo (${wolfWarmupSec}s)`
+                        : !hasTargetInRange
+                          ? `Acércate (meta ${state.self.wolfHitsNeeded})`
+                          : state.self.role === 'lobizon_alfa'
+                            ? `Zarpazo Alfa x2 (meta ${state.self.wolfHitsNeeded})`
+                            : `Zarpazo (meta ${state.self.wolfHitsNeeded})`}
+                    </button>
+                  )}
                 </div>
               </div>
             )}
@@ -408,17 +447,15 @@ export function NightHud({
               </button>
             )}
 
-            {/* LIDER UMBANDA */}
+            {/* LIDER UMBANDA: No target-picker button in HUD — clicks any grave in Cemetery to open conversion menu! */}
             {state.self.role === 'lider_umbanda' && (
               <div className="flex flex-col items-end gap-2">
                 {!state.self.umbandaCompletedTonight && (
-                  <button
-                    type="button"
-                    onClick={() => setShowUmbandaPick(true)}
-                    className="min-h-11 rounded-md border border-[#387a57] bg-[#182c21]/95 px-3.5 text-xs font-semibold text-[#cff5df] hover:bg-[#213d2e]"
-                  >
-                    {umbandaTarget ? `Objetivo: ${umbandaTarget.name}` : 'Elegir objetivo del ritual'}
-                  </button>
+                  <span className="rounded-md border border-[#387a57] bg-[#16261d]/95 px-3 py-1.5 text-xs text-[#cff5df]">
+                    {umbandaTarget
+                      ? `Objetivo: ${umbandaTarget.name} (clic en otra tumba para cambiar)`
+                      : 'Haz clic en una tumba del Cementerio para elegir víctima'}
+                  </span>
                 )}
                 {state.self.umbandaCompletedTonight ? (
                   <span className="rounded-md border border-[#387a57] bg-[#162e22] px-4 py-2.5 text-xs font-semibold text-[#7ee787]">
@@ -437,7 +474,7 @@ export function NightHud({
                     {!state.self.umbandaAtAltar
                       ? `Ve al altar del Cementerio (${umbandaSec}s/10s)`
                       : !umbandaTarget
-                        ? 'Elige un objetivo primero'
+                        ? 'Haz clic en una tumba primero'
                         : `Mantener ritual (${umbandaSec}s / 10.0s)`}
                   </button>
                 )}

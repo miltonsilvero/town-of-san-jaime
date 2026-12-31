@@ -1,7 +1,9 @@
 import {
   CIVILIAN_SPRITE_KEYS,
+  MAP_LAYOUT_LABELS,
   type CharSpriteKey,
   type CivilianSpriteKey,
+  type MapLayoutId,
   type ZoneId,
 } from '../../shared/contract.ts';
 import {
@@ -9,6 +11,7 @@ import {
   getFallbackTiledMap,
   getZoneAtPoint,
   isPointWalkable,
+  pickRandomMapLayout,
   type MapMetadata,
   type TiledMapJson,
 } from '../../shared/mapData.ts';
@@ -54,7 +57,10 @@ interface SimPlayer {
   isRevealedIntendente: boolean;
   convertedByUmbanda: boolean;
   nightWolfHits: number;
-  transformUntil: number;
+  wolfTransformed: boolean;
+  wolfCanAttackAt: number;
+  wolfRevertAt: number;
+  wolfStrikeUsedTonight: boolean;
   lastFootprintAt: number;
   abilityCooldownUntil: number;
   alfaFullMoonUsedTonight: boolean;
@@ -90,6 +96,7 @@ const DEFAULT_SETTINGS: RoomSettings = {
   sandboxPauseWin: false,
   botsActive: true,
   botBehavior: 'REALISTIC',
+  mapLayout: 'RANDOM',
 };
 
 const DUSK_DURATION_MS = 4500;
@@ -98,12 +105,14 @@ const DAWN_WALK_MS = 2800;
 const DAWN_TOTAL_MS = DAWN_BLACK_MS + DAWN_WALK_MS;
 const BASE_SPEED_PX_PER_SEC = 150;
 const WOLF_TRANSFORMED_SPEED = 166;
-const WOLF_TRANSFORM_MS = 8000;
+const WOLF_ATTACK_WARMUP_MS = 10000;
+const WOLF_POST_STRIKE_REVERT_MS = 5000;
 const UMBANDA_RITUAL_MS = 10000;
 const TASK_DURATION_MS = 2500;
 const BAQUEANO_REQUIRED_MS = 5000;
 const COMISARIO_NIGHT_PICK_WINDOW_MS = 20000;
 const COLLISION_RADIUS = 9;
+const PUEBLO_TASK_BUILDINGS: ZoneId[] = ['iglesia', 'municipio', 'bar', 'casa_1', 'casa_2', 'casa_3'];
 
 const BOT_NAMES = [
   'Don Raúl', 'Doña Marta', 'El Gaucho', 'Sonia', 'Carlitos',
@@ -126,6 +135,8 @@ function shuffle<T>(arr: T[]): T[] {
 
 export class GameSimulation {
   readonly roomCode: string;
+  private mapLayoutId: MapLayoutId;
+  private customMaps = new Map<MapLayoutId, TiledMapJson>();
   private mapMeta: MapMetadata;
   private botAI = new BotAIController();
   private players = new Map<string, SimPlayer>();
@@ -156,19 +167,49 @@ export class GameSimulation {
   private activeJailedPlayerId: string | null = null;
 
   private townTasksCompleted = 0;
+  private townTasksTotalAssigned = 0;
   private townTasksQuota = 1;
   private townTasksPenaltyActive = false;
+  private excludedTaskBuildings: ZoneId[] = [];
 
   private nightCasualties: NightCasualty[] = [];
   private ritualState: 'ritual_idle' | 'ritual_progress' | 'ritual_complete' = 'ritual_idle';
   private winner: GameStateSnapshot['winner'] = null;
 
-  constructor(roomCode: string, customMapJson?: TiledMapJson) {
+  constructor(
+    roomCode: string,
+    customMapJson?: TiledMapJson,
+    initialLayoutId?: MapLayoutId,
+    customMapsByLayout?: Partial<Record<MapLayoutId, TiledMapJson>>,
+  ) {
     this.roomCode = roomCode;
-    this.mapMeta = extractMapMetadata(customMapJson ?? getFallbackTiledMap());
+    this.mapLayoutId = initialLayoutId ?? pickRandomMapLayout();
+    if (customMapsByLayout) {
+      for (const [k, v] of Object.entries(customMapsByLayout)) {
+        if (v) this.customMaps.set(k as MapLayoutId, v);
+      }
+    }
+    if (customMapJson) {
+      this.customMaps.set(this.mapLayoutId, customMapJson);
+    }
+    this.mapMeta = extractMapMetadata(
+      this.customMaps.get(this.mapLayoutId) ?? getFallbackTiledMap(this.mapLayoutId),
+    );
+  }
+
+  getMapLayoutId(): MapLayoutId {
+    return this.mapLayoutId;
+  }
+
+  setMapLayout(layoutId: MapLayoutId): void {
+    this.mapLayoutId = layoutId;
+    this.mapMeta = extractMapMetadata(
+      this.customMaps.get(layoutId) ?? getFallbackTiledMap(layoutId),
+    );
   }
 
   setMapJson(mapJson: TiledMapJson): void {
+    this.customMaps.set(this.mapLayoutId, mapJson);
     this.mapMeta = extractMapMetadata(mapJson);
   }
 
@@ -226,7 +267,10 @@ export class GameSimulation {
       isRevealedIntendente: false,
       convertedByUmbanda: false,
       nightWolfHits: 0,
-      transformUntil: 0,
+      wolfTransformed: false,
+      wolfCanAttackAt: 0,
+      wolfRevertAt: 0,
+      wolfStrikeUsedTonight: false,
       lastFootprintAt: 0,
       abilityCooldownUntil: 0,
       alfaFullMoonUsedTonight: false,
@@ -475,7 +519,10 @@ export class GameSimulation {
         target.umbandaProgressMs = 0;
         target.umbandaTargetId = null;
         target.umbandaHolding = false;
-        target.transformUntil = 0;
+        target.wolfTransformed = false;
+        target.wolfCanAttackAt = 0;
+        target.wolfRevertAt = 0;
+        target.wolfStrikeUsedTonight = false;
         // Assign a fresh night task if switching to a Pueblo role during night
         if (getRoleDef(input.role).faction === 'PUEBLO' && !target.nightTask && this.mapMeta.taskPoints.length > 0) {
           const tp = this.mapMeta.taskPoints[Math.floor(Math.random() * this.mapMeta.taskPoints.length)];
@@ -504,6 +551,41 @@ export class GameSimulation {
         target.y = spot.y;
         target.isJailed = false;
         if (this.activeJailedPlayerId === target.id) this.activeJailedPlayerId = null;
+        return;
+      }
+
+      case 'SANDBOX_SWITCH_MAP': {
+        if (!player.isHost || !this.settings.sandboxMode) return;
+        this.setMapLayout(input.layoutId);
+        const spawns = shuffle(this.mapMeta.nightSpawns);
+        const tasks = shuffle(this.mapMeta.taskPoints);
+        let sIdx = 0;
+        let tIdx = 0;
+        for (const p of this.players.values()) {
+          if (p.alive && !p.isJailed && spawns.length > 0) {
+            const sp = spawns[sIdx++ % spawns.length];
+            p.x = sp.x;
+            p.y = sp.y;
+          }
+          if (p.nightTask && !p.nightTask.completed && tasks.length > 0) {
+            const tp = tasks[tIdx++ % tasks.length];
+            p.nightTask = {
+              taskId: tp.taskId ?? `task_${tIdx}`,
+              label: tp.name ?? 'Completar recado nocturno',
+              zoneId: getZoneAtPoint(this.mapMeta, tp.x, tp.y),
+              x: tp.x,
+              y: tp.y,
+              progressMs: 0,
+              durationMs: TASK_DURATION_MS,
+              completed: false,
+            };
+          }
+        }
+        this.pushNotice(
+          player,
+          `Mapa cambiado a: ${MAP_LAYOUT_LABELS[input.layoutId].name}.`,
+          'info',
+        );
         return;
       }
 
@@ -612,6 +694,10 @@ export class GameSimulation {
           p.umbandaProgressMs = 0;
           p.umbandaTargetId = null;
           p.umbandaHolding = false;
+          p.wolfTransformed = false;
+          p.wolfCanAttackAt = 0;
+          p.wolfRevertAt = 0;
+          p.wolfStrikeUsedTonight = false;
         }
         this.ritualState = 'ritual_idle';
         this.pushNotice(player, 'Cooldowns y usos por noche/partida reiniciados.', 'success');
@@ -645,6 +731,9 @@ export class GameSimulation {
         wolf.x = victim.x + 28;
         wolf.y = victim.y;
         wolf.abilityCooldownUntil = 0;
+        wolf.wolfTransformed = true;
+        wolf.wolfCanAttackAt = 0;
+        wolf.wolfStrikeUsedTonight = false;
         this.handleWolfAttack(wolf, victim.id, false);
         return;
       }
@@ -738,6 +827,11 @@ export class GameSimulation {
           return;
         }
         player.taskHolding = input.holding;
+        return;
+      }
+
+      case 'WOLF_TRANSFORM': {
+        this.handleWolfTransform(player);
         return;
       }
 
@@ -993,11 +1087,56 @@ export class GameSimulation {
     return null;
   }
 
+  private leavesFootprints(role: RoleId | null): boolean {
+    return role === 'lobizon' || role === 'lobizon_alfa';
+  }
+
+  private handleWolfTransform(wolf: SimPlayer): void {
+    if (this.phase !== 'NIGHT' || !wolf.alive || wolf.isJailed || !wolf.role) return;
+    const roleDef = getRoleDef(wolf.role);
+    if (!roleDef.isWolf) return;
+    if (wolf.wolfStrikeUsedTonight) {
+      this.pushNotice(wolf, 'Ya usaste tu zarpazo de esta noche.', 'warn');
+      return;
+    }
+    if (wolf.wolfTransformed) return;
+
+    // Can transform from ANYWHERE on the map; 10s warmup before being able to strike!
+    wolf.wolfTransformed = true;
+    wolf.wolfCanAttackAt = this.now + WOLF_ATTACK_WARMUP_MS;
+    wolf.wolfRevertAt = 0;
+    this.emitVfx({
+      key: 'vfx_transformacion_lobizon',
+      anim: 'morph',
+      x: wolf.x,
+      y: wolf.y,
+      expiresAt: this.now + 650,
+      targetPlayerId: wolf.id,
+    });
+    if (this.leavesFootprints(wolf.role)) {
+      this.spawnFootprint(wolf.x, wolf.y);
+    }
+    this.pushNotice(wolf, 'Te transformaste. Espera 10 s para habilitar tu zarpazo.', 'info');
+  }
+
   private handleWolfAttack(attacker: SimPlayer, targetId: string | undefined, useFullMoonKill: boolean): void {
     if (this.phase !== 'NIGHT' || !attacker.alive || attacker.isJailed || !attacker.role) return;
     const roleDef = getRoleDef(attacker.role);
     if (!roleDef.isWolf) return;
-    if (this.now < attacker.abilityCooldownUntil) return;
+
+    if (attacker.wolfStrikeUsedTonight) {
+      this.pushNotice(attacker, 'Solo puedes dar 1 zarpazo por noche.', 'warn');
+      return;
+    }
+    if (!attacker.wolfTransformed) {
+      this.pushNotice(attacker, 'Primero debes transformarte (desde cualquier lugar) y esperar 10 s.', 'warn');
+      return;
+    }
+    if (this.now < attacker.wolfCanAttackAt) {
+      const waitSec = Math.ceil((attacker.wolfCanAttackAt - this.now) / 1000);
+      this.pushNotice(attacker, `Aún preparándote para atacar (${waitSec}s).`, 'warn');
+      return;
+    }
 
     const target = this.resolveNearbyTarget(attacker, targetId, 72, true);
     if (!target) {
@@ -1011,19 +1150,11 @@ export class GameSimulation {
       this.isFullMoon &&
       !attacker.alfaFullMoonUsedTonight;
 
-    const wasTransformed = attacker.transformUntil > this.now;
-    attacker.transformUntil = this.now + WOLF_TRANSFORM_MS;
-    attacker.abilityCooldownUntil = this.now + (attacker.role === 'lobizon_alfa' ? 13000 : 12000);
-    this.spawnFootprint(attacker.x, attacker.y);
-    if (!wasTransformed) {
-      this.emitVfx({
-        key: 'vfx_transformacion_lobizon',
-        anim: 'morph',
-        x: attacker.x,
-        y: attacker.y,
-        expiresAt: this.now + 600,
-        targetPlayerId: attacker.id,
-      });
+    // Consume the 1 strike of the night and stay transformed for 5 more seconds before reverting to fixed human skin
+    attacker.wolfStrikeUsedTonight = true;
+    attacker.wolfRevertAt = this.now + WOLF_POST_STRIKE_REVERT_MS;
+    if (this.leavesFootprints(attacker.role)) {
+      this.spawnFootprint(attacker.x, attacker.y);
     }
     this.emitSound('wolf_strike');
 
@@ -1159,6 +1290,11 @@ export class GameSimulation {
 
   private startMatch(hostId: string): void {
     this.botAI.reset();
+    // Pick 1 of the 3 map dispositions randomly (or use Host's explicit choice) on every match start
+    const chosenLayout: MapLayoutId =
+      this.settings.mapLayout === 'RANDOM' ? pickRandomMapLayout() : this.settings.mapLayout;
+    this.setMapLayout(chosenLayout);
+
     const ids = Array.from(this.players.keys());
     const rolesMap = assignRoles(ids, hostId, this.settings.hostPreferredRole);
 
@@ -1169,7 +1305,10 @@ export class GameSimulation {
       p.isRevealedIntendente = false;
       p.convertedByUmbanda = false;
       p.nightWolfHits = 0;
-      p.transformUntil = 0;
+      p.wolfTransformed = false;
+      p.wolfCanAttackAt = 0;
+      p.wolfRevertAt = 0;
+      p.wolfStrikeUsedTonight = false;
       p.abilityCooldownUntil = 0;
       p.alfaFullMoonUsedTonight = false;
       p.comisarioExecuteUsed = false;
@@ -1203,7 +1342,7 @@ export class GameSimulation {
     this.isFullMoon = this.nightNumber % 3 === 0;
 
     this.pushSystemChat(
-      `Comienza la partida en modo ${this.settings.gameMode === 'CLASSIC' ? 'Clásico' : 'Presencial'}.`,
+      `Mapa sorteado: ${MAP_LAYOUT_LABELS[this.mapLayoutId].name}. Comienza la partida en modo ${this.settings.gameMode === 'CLASSIC' ? 'Clásico' : 'Presencial'}.`,
     );
     this.enterDusk();
   }
@@ -1282,7 +1421,14 @@ export class GameSimulation {
     this.pendingComisarioJailTargetId = null;
 
     const shuffledSpawns = shuffle(this.mapMeta.nightSpawns);
-    const shuffledTasks = shuffle(this.mapMeta.taskPoints);
+    // Rule: ALWAYS exclude 3 buildings from having tasks each night so players don't blindly sweep every building
+    this.excludedTaskBuildings = shuffle(PUEBLO_TASK_BUILDINGS).slice(0, 3);
+    const excludedSet = new Set<ZoneId>(this.excludedTaskBuildings);
+    const eligibleTaskPoints = this.mapMeta.taskPoints.filter((tp) => {
+      const z = getZoneAtPoint(this.mapMeta, tp.x, tp.y);
+      return !(z && excludedSet.has(z));
+    });
+    const shuffledTasks = shuffle(eligibleTaskPoints.length > 0 ? eligibleTaskPoints : this.mapMeta.taskPoints);
     let spawnIdx = 0;
     let taskIdx = 0;
     let puebloCount = 0;
@@ -1292,7 +1438,10 @@ export class GameSimulation {
       p.inputDy = 0;
       p.moving = false;
       p.nightWolfHits = 0;
-      p.transformUntil = 0;
+      p.wolfTransformed = false;
+      p.wolfCanAttackAt = 0;
+      p.wolfRevertAt = 0;
+      p.wolfStrikeUsedTonight = false;
       p.abilityCooldownUntil = 0;
       p.alfaFullMoonUsedTonight = false;
       p.curaPrayedTonight = false;
@@ -1333,6 +1482,7 @@ export class GameSimulation {
     }
 
     this.townTasksCompleted = 0;
+    this.townTasksTotalAssigned = puebloCount;
     this.townTasksQuota = Math.max(1, Math.ceil(puebloCount * 0.6));
   }
 
@@ -1358,7 +1508,10 @@ export class GameSimulation {
       p.moving = false;
       p.taskHolding = false;
       p.umbandaHolding = false;
-      p.transformUntil = 0;
+      p.wolfTransformed = false;
+      p.wolfCanAttackAt = 0;
+      p.wolfRevertAt = 0;
+      p.wolfStrikeUsedTonight = false;
     }
 
     if (this.checkWinCondition()) return;
@@ -1372,12 +1525,13 @@ export class GameSimulation {
     this.emitSound('dawn_bell');
 
     const gathers = this.mapMeta.plazaGathers;
-    const plazaCenterX = 27 * this.mapMeta.tileSize;
-    const plazaCenterY = 21 * this.mapMeta.tileSize;
+    const plazaZone = this.mapMeta.zones.find((z) => z.zoneId === 'plaza');
+    const plazaCenterX = plazaZone ? plazaZone.x + plazaZone.width / 2 : this.mapMeta.widthPx / 2;
+    const plazaCenterY = plazaZone ? plazaZone.y + plazaZone.height / 2 : this.mapMeta.heightPx / 2;
 
     let idx = 0;
     for (const p of this.players.values()) {
-      p.civilianSkin = CIVILIAN_SPRITE_KEYS[Math.floor(Math.random() * CIVILIAN_SPRITE_KEYS.length)];
+      // Keep p.civilianSkin FIXED for the entire match (never re-roll human appearance!)
       const target = gathers[idx % gathers.length] ?? { x: plazaCenterX, y: plazaCenterY };
       idx++;
 
@@ -1528,6 +1682,8 @@ export class GameSimulation {
 
   private makeBotBridge() {
     return {
+      wolfTransform: (botId: string) =>
+        this.handleInput(botId, { type: 'WOLF_TRANSFORM' }),
       wolfAttack: (botId: string, targetId: string, useFullMoon: boolean) =>
         this.handleInput(botId, { type: 'WOLF_ATTACK', targetId, useFullMoonKill: useFullMoon }),
       primoAttack: (botId: string, targetId: string) =>
@@ -1638,7 +1794,12 @@ export class GameSimulation {
     for (const p of this.players.values()) {
       if (!p.alive || p.isJailed || !p.role) continue;
       const roleDef = getRoleDef(p.role);
-      const isTransformed = roleDef.isWolf && p.transformUntil > this.now;
+      // Auto-revert wolf back to their permanent human civilian skin 5 seconds after landing their strike
+      if (roleDef.isWolf && p.wolfTransformed && p.wolfRevertAt > 0 && this.now >= p.wolfRevertAt) {
+        p.wolfTransformed = false;
+        p.wolfRevertAt = 0;
+      }
+      const isTransformed = roleDef.isWolf && p.wolfTransformed;
       const speed = isTransformed ? WOLF_TRANSFORMED_SPEED : BASE_SPEED_PX_PER_SEC;
 
       // Smooth X/Y sliding collision + anti-stuck escape if already overlapping
@@ -1659,7 +1820,8 @@ export class GameSimulation {
         p.moving = moved;
         this.updateFacing(p, p.inputDx, p.inputDy);
 
-        if (isTransformed && moved && this.now - p.lastFootprintAt >= 420) {
+        // ONLY Lobizon and Lobizon Alfa leave footprints (NOT Pombero!)
+        if (isTransformed && this.leavesFootprints(p.role) && moved && this.now - p.lastFootprintAt >= 420) {
           p.lastFootprintAt = this.now;
           this.spawnFootprint(p.x, p.y);
         }
@@ -1672,16 +1834,21 @@ export class GameSimulation {
         const nearTask = dist(p.x, p.y, p.nightTask.x, p.nightTask.y) <= 64;
         if (!nearTask) {
           p.taskHolding = false;
+          p.nightTask.working = false;
         } else if (p.taskHolding) {
+          p.nightTask.working = true;
           p.nightTask.progressMs += dtMs;
           if (p.nightTask.progressMs >= p.nightTask.durationMs) {
             p.nightTask.progressMs = p.nightTask.durationMs;
             p.nightTask.completed = true;
+            p.nightTask.working = false;
             p.taskHolding = false;
             this.townTasksCompleted++;
             this.emitSound('task_done', [p.id]);
             this.pushNotice(p, `Recado completado: ${p.nightTask.label}.`, 'success');
           }
+        } else {
+          p.nightTask.working = false;
         }
       }
 
@@ -1780,7 +1947,7 @@ export class GameSimulation {
     if (!player.role) return player.civilianSkin;
     const roleDef = getRoleDef(player.role);
     if (roleDef.isWolf) {
-      return player.transformUntil > this.now ? roleDef.nightSkinKey : player.civilianSkin;
+      return player.wolfTransformed ? roleDef.nightSkinKey : player.civilianSkin;
     }
     if (player.role === 'pueblerino') {
       return player.civilianSkin;
@@ -1878,7 +2045,7 @@ export class GameSimulation {
         showName: !isNightLike || (viewerIsWolf && pIsWolf) || showSpectatorOrSandboxLabel,
         isJailed: p.isJailed,
         isRevealedIntendente: p.isRevealedIntendente,
-        isTransformedWolf: pIsWolf && p.transformUntil > this.now,
+        isTransformedWolf: pIsWolf && p.wolfTransformed,
         knownRole,
         allyTag,
         revealedAura,
@@ -1903,6 +2070,7 @@ export class GameSimulation {
       tick: this.tick,
       serverTime: this.now,
       roomCode: this.roomCode,
+      mapLayoutId: this.mapLayoutId,
       phase: this.phase,
       phaseEndsAt: this.phaseEndsAt,
       nightNumber: this.nightNumber,
@@ -1918,6 +2086,10 @@ export class GameSimulation {
         visionRadius: viewer ? this.getEffectiveVisionRadius(viewer) : 165,
         abilityCooldownUntil: viewer?.abilityCooldownUntil ?? 0,
         wolfHitsNeeded: this.wolfHitsNeeded(),
+        wolfTransformed: Boolean(viewer?.wolfTransformed),
+        wolfCanAttackAt: viewer?.wolfCanAttackAt ?? 0,
+        wolfRevertAt: viewer?.wolfRevertAt ?? 0,
+        wolfStrikeUsedTonight: Boolean(viewer?.wolfStrikeUsedTonight),
         alfaFullMoonReady: Boolean(
           viewerRole === 'lobizon_alfa' && this.isFullMoon && !viewer?.alfaFullMoonUsedTonight,
         ),
@@ -1961,8 +2133,10 @@ export class GameSimulation {
       },
       townTasks: {
         completed: this.townTasksCompleted,
+        totalAssigned: this.townTasksTotalAssigned,
         quota: this.townTasksQuota,
         penaltyActive: this.townTasksPenaltyActive,
+        excludedBuildings: [...this.excludedTaskBuildings],
       },
       nightSummary: {
         casualties: this.phase === 'DAY_MEETING' || this.phase === 'DAWN' ? this.nightCasualties : [],

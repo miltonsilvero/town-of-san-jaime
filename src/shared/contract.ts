@@ -42,6 +42,35 @@ export const OPTIONAL_VFX_SPRITE_KEYS = [
   'vfx_cadena_umbanda',
   'vfx_sello_intendente',
   'vfx_recado_punto',
+  'vfx_silbido_pombero',
+  'vfx_escaneo_baqueano',
+  'vfx_herida_lobizon',
+  'vfx_rango_objetivo',
+  'vfx_celda_candado',
+  'vfx_polvo_pasos',
+  // Prioridad 1.4: 20 sprites animados de recados nocturnos específicos + tumba Umbanda
+  'vfx_task_progreso',
+  'prop_tumba_umbanda',
+  'prop_task_cirios',
+  'prop_task_campana',
+  'prop_task_confesionario',
+  'prop_task_actas',
+  'prop_task_archivero',
+  'prop_task_bandera',
+  'prop_task_barriles',
+  'prop_task_cafetera',
+  'prop_task_truco',
+  'prop_task_postigos',
+  'prop_task_pava',
+  'prop_task_farol',
+  'prop_task_biblioteca',
+  'prop_task_lena',
+  'prop_task_alacena',
+  'prop_task_rugby',
+  'prop_task_marcador',
+  'prop_task_fuente',
+  'prop_task_flores',
+  'prop_task_bomba',
   // Prioridad 2: Luces, escenario de día, Luna Llena y ambiente
   'vfx_luz_farol',
   'vfx_bichos_luz',
@@ -50,6 +79,7 @@ export const OPTIONAL_VFX_SPRITE_KEYS = [
   'vfx_fuente_agua',
   'vfx_hojas_dia',
   'vfx_luna_llena_polvo',
+  'vfx_ventanas_luz',
 ] as const;
 
 export const VFX_SPRITE_KEYS = [
@@ -127,12 +157,36 @@ export const SPAWN_TYPES = {
   TASK_POINT: 'task_point',
 } as const;
 
+export const MAP_LAYOUT_IDS = [
+  'san_jaime_clasico',
+  'san_jaime_costanera',
+  'san_jaime_estacion',
+] as const;
+
+export type MapLayoutId = (typeof MAP_LAYOUT_IDS)[number];
+
+export const MAP_LAYOUT_LABELS: Record<MapLayoutId, { name: string; subtitle: string }> = {
+  san_jaime_clasico: {
+    name: 'Centro Histórico',
+    subtitle: 'Plaza central, callejones laterales y cementerio laberíntico al este',
+  },
+  san_jaime_costanera: {
+    name: 'Barrio del Arroyo',
+    subtitle: 'Monte denso con senderos estrechos, cementerio al norte y barrio sur intrincado',
+  },
+  san_jaime_estacion: {
+    name: 'Anillo Ferroviario',
+    subtitle: 'Circuito perimetral con edificios en cruz y patios intercomunicados',
+  },
+};
+
 export const ASSET_PATHS = {
   charImage: (key: CharSpriteKey) => `/assets/sprites/chars/${key}.png`,
   charData: (key: CharSpriteKey) => `/assets/sprites/chars/${key}.json`,
   vfxImage: (key: VfxSpriteKey) => `/assets/sprites/vfx/${key}.png`,
   vfxData: (key: VfxSpriteKey) => `/assets/sprites/vfx/${key}.json`,
   mapJson: '/assets/maps/san_jaime.json',
+  mapLayoutJson: (layoutId: MapLayoutId) => `/assets/maps/${layoutId}.json`,
   tilesetImage: '/assets/maps/tileset_san_jaime.png',
   uiIcon: (key: string) => `/assets/ui/${key}.png`,
 } as const;

@@ -1,243 +1,150 @@
-# SPEC DE ARTE Y SPRITES — TOWN OF SAN JAIME (BETA 1+)
+# SPEC DE ARTE Y SPRITES — TOWN OF SAN JAIME (ESTADO ACTUALIZADO)
 
 ## 1. Objetivo y Flujo de Trabajo
-Producir todos los assets visuales de **Town of San Jaime** (paleta, template de personaje en Aseprite, sprites de roles y VFX, tilesets/spritesheets reutilizables de entorno y edificios con vista externa e interna, efectos de ambiente/iluminación y sprites de UI/menú) dejando una base modular para iterar hacia el arte definitivo.
-- **Herramienta principal:** Aseprite (conectado a Antigravity vía MCP o scripts `.lua` + Aseprite CLI) y Tiled (`san_jaime.json`).
-- **Carpeta de editables:** `/art-source` (archivos `.aseprite`, paletas `.gpl`, scripts `.lua`, `.tmx` de Tiled).
-- **Carpeta de exportación:** `/public/assets` (SOLO archivos finales `.png` y `.json` que lee Phaser 3).
-- **Referencias:** Leer siempre `/art-references` (fotos reales de San Jaime y personajes) antes de diseñar.
-- **Regla de coordinación Dev / Arte:** PC 1 NO dibuja nuevos sprites procedurales por código. Todo sprite nuevo se registra primero en este documento (`SPEC_ARTE_PC2.md`) siguiendo el orden de prioridad abajo.
+Documento maestro y checklist vivo de todos los assets visuales de **Town of San Jaime**.
+- **Herramienta principal:** Aseprite (vía MCP o `.lua` + CLI) y Tiled (`san_jaime_*.json`).
+- **Carpeta de editables:** `/art-source` (`.aseprite`, `.gpl`, `.lua`, `.tmx`).
+- **Carpeta de exportación:** `/public/assets` (SOLO archivos finales `.png` y `.json`).
+- **Regla de coordinación Dev / Arte:** PC 1 NO dibuja sprites nuevos por código. Todo asset nuevo se registra aquí con su estado real.
+
+### Leyenda de Estado
+- `[HECHO ✓]`: Ya exportado y presente en `/public/assets` (detectado y cargado automáticamente por el juego).
+- `[FALTA]`: Ya estaba pedido en specs previos y aún no fue exportado a `/public/assets`.
+- `[NUEVO — AÑADIDO]`: Requerimiento nuevo incorporado ahora para producir por PC 2.
 
 ---
 
-## 2. Reglas de Estilo y Paleta
-1. **Resolución base:** `32x32 px` (estilo top-down 3/4, similar a Stardew Valley / RPG Maker moderno).
-2. **Paleta fija (`/art-source/palettes/san_jaime.gpl`):**
-   - Definir una paleta de **32 a 48 colores** con tonos cálidos del litoral/interior argentino (tierra colorada/ocres, verdes de campo/cancha de rugby, ladrillo visto, blanco cal, grises de vereda, madera envejecida, hierro forjado).
-   - **Importante:** Dibujar SIEMPRE con colores de **día**. La oscuridad nocturna, el atardecer, el amanecer, el baño de Luna Llena y las linternas se aplican por código en Phaser (combinables con sprites de brillo/ambiente de Prioridad 2).
-3. **Outlines:** Usar *sel-out* (contornos coloreados oscuros) en lugar de negro puro `#000000`, para que los personajes y objetos se distingan bien bajo el filtro oscuro de la noche.
+## 2. Reglas de Estilo, Perspectiva 3/4 y Paleta
+1. **Resolución base:** `32x32 px` en **perspectiva Top-Down 3/4 elevada (~45°–55°, mirando desde un poco más abajo)**, estilo Stardew Valley / Among Us Polus.
+   - **Fachadas visibles:** Los edificios siempre muestran su **fachada frontal inferior** (`2 tiles = 64 px` con puerta, ventanas y carteles) incluso desde afuera; la capa `techos` cubre solo la parte superior/trasera y baja a `alpha: 0.15` al entrar.
+2. **Paleta fija (`/art-source/palettes/san_jaime.gpl`):** `[HECHO ✓]` — 32 a 48 colores cálidos del litoral, dibujados siempre con iluminación de día y contornos *sel-out*.
+3. **3 Disposiciones Aleatorias de Mapa (`72x54` tiles = `2304x1728 px`, estilo Polus):**
+   - `/public/assets/maps/san_jaime_clasico.json` `[FALTA]`
+   - `/public/assets/maps/san_jaime_costanera.json` `[FALTA]`
+   - `/public/assets/maps/san_jaime_estacion.json` `[FALTA]`
 
 ---
 
-## 3. ESPECIFICACIONES TÉCNICAS EN ASEPRITE
-
-### A. Template Maestro de Personaje (`/art-source/chars/_template_char.aseprite`)
-Todos los personajes parten de este archivo para garantizar consistencia:
-- **Canvas:** `32x32 px` (Color Mode: RGBA, fondo 100% transparente).
-- **Pivote / Posición del cuerpo:** Pies apoyados en `y = 30` (2px de margen inferior), centrado horizontalmente en `x = 16`. Área ocupada aproximada: `16-20 px` de ancho x `26-28 px` de alto.
-- **Estructura de Capas (de abajo hacia arriba):**
-  1. `shadow` (sombra ovalada semitransparente `#1a1a2e` al 35% de opacidad en los pies).
-  2. `body_base` (silueta base, cabeza, manos).
-  3. `clothing` (ropa específica del rol o aldeano).
-  4. `hair_hat` (pelo, boina, gorra de policía, sombrero, capucha).
-  5. `props_overlay` (accesorios: yuyos, cruz, facón, garras).
-
-### B. Animaciones y Frame Tags Obligatorios (Personajes)
-Cada archivo `.aseprite` de personaje debe contener exactamente estos **5 Frame Tags** en orden, con estas duraciones por frame:
-
-| Frame Tag | Frames | Duración / frame | Loop | Descripción |
-| :--- | :---: | :---: | :---: | :--- |
-| `idle` | 2 frames | `350 ms` | Sí | Respiración sutil (bajar 1px torso/cabeza). |
-| `walk_down` | 4 frames | `140 ms` | Sí | Caminata mirando hacia la cámara (contacto, paso, contacto, paso). |
-| `walk_up` | 4 frames | `140 ms` | Sí | Caminata de espaldas. |
-| `walk_side` | 4 frames | `140 ms` | Sí | Caminata mirando a la **DERECHA** (Phaser hace `flipX` para la izquierda). |
-| `dead` | 1 frame | `1000 ms` | No | Personaje caído en el suelo horizontalmente. |
-
-*(Total por personaje: 15 frames en una sola fila o grilla empaquetada).*
-
-### C. Comando de Exportación Obligatorio (Aseprite CLI)
-PC 2 debe crear un script en `/art-source/scripts/export_all.sh` (o `.lua`) que exporte cada `.aseprite` usando exactamente estos flags para que Phaser 3 los cargue con `this.load.aseprite()`:
-
-```bash
-aseprite -b /art-source/chars/char_lobizon.aseprite \
-  --sheet /public/assets/sprites/chars/char_lobizon.png \
-  --data /public/assets/sprites/chars/char_lobizon.json \
-  --format json-array \
-  --list-tags \
-  --sheet-type packed \
-  --trim
-```
+## 3. Formato Técnico de Exportación Aseprite
+- **Personajes (`32x32 px`, 15 frames):** Tags obligatorios `idle` (2f, 350ms), `walk_down` (4f, 140ms), `walk_up` (4f, 140ms), `walk_side` (4f, 140ms, mirando derecha), `dead` (1f, 1000ms).
+- **Tareas (`32x32 px`, `prop_task_*`):** Tags obligatorios `task_idle` (2f, 450ms, loop), `task_working` (4f, 140ms, loop), `task_done` (2f, 500ms, sin loop).
+- **Export CLI:** `--format json-array --list-tags --sheet-type packed --trim`.
 
 ---
 
-## 4. LISTA MAESTRA DE SPRITES REQUERIDOS (POR ORDEN DE PRIORIDAD)
-
-> **Leyenda de estado:**
-> - `[ACTIVO EN CÓDIGO]`: Key ya integrada y escuchada por Phaser 3 / `GameSimulation`; apenas PC 2 exporte el archivo en `/public/assets`, el juego lo carga y reproduce automáticamente sin cambios de código.
-> - `[LISTO PARA PRODUCIR]`: Asset necesario en el mapa o escena; se vincula en Tiled o al llegar el export.
-> - `[ANOTADO — NO APLICAR EN CÓDIGO AÚN]`: Reservado en spec (Prioridad 3: Menú, HUD, transiciones y chats); **NO aplicar ni cargar en código hasta que el agente de specs lo pida expresamente**.
+## 4. INVENTARIO COMPLETO POR PRIORIDAD Y ESTADO
 
 ---
 
-### PRIORIDAD 1: ROLES (VISTAS DE PERSONAJES Y EFECTOS DE HABILIDADES)
+### PRIORIDAD 1: ROLES, VFX DE HABILIDADES Y TAREAS (20 TAREAS ESPECÍFICAS)
 
-#### 1.1 Personajes — Civiles (Día y Camuflaje Nocturno de Lobizones)
-Ruta de exportación: `/public/assets/sprites/chars/{key}.png` y `.json` (`32x32 px`, 5 Frame Tags).
-
-| Key | Estado | Descripción visual sugerida |
+#### 1.1 Personajes (`/public/assets/sprites/chars/{key}.png` + `.json`) — **15/15 COMPLETOS**
+| Key | Estado | Notas |
 | :--- | :--- | :--- |
-| `char_aldeano_01` | `[ACTIVO EN CÓDIGO]` | Vecino con camisa clara remangada, pantalón de campo y alpargatas. |
-| `char_aldeano_02` | `[ACTIVO EN CÓDIGO]` | Vecina con vestido/blusa cálida del litoral y pañuelo o pelo recogido. |
-| `char_aldeano_03` | `[ACTIVO EN CÓDIGO]` | Vecino con boina tradicional, chaleco o poncho liviano ocre/terracota. |
-| `char_aldeano_04` | `[ACTIVO EN CÓDIGO]` | Vecina/joven con campera liviana verde oliva/jeans, silueta bien diferenciable. |
-| `char_fantasma` | `[LISTO PARA PRODUCIR]` | Silueta translúcida/espectral (`idle`, `walk_down`, `walk_up`, `walk_side`) opcional para modo espectador en cámara libre. |
+| `char_aldeano_01`, `char_aldeano_02`, `char_aldeano_03`, `char_aldeano_04` | `[HECHO ✓]` | Skins civiles fijas por partida (ya no cambian al amanecer ni al destransformarse). |
+| `char_lobizon`, `char_lobizon_alfa`, `char_pombero` | `[HECHO ✓]` | Lobizones (solo `char_lobizon` y `char_lobizon_alfa` dejan huellas). |
+| `char_comisario`, `char_curandera`, `char_baqueano`, `char_intendente`, `char_cura` | `[HECHO ✓]` | Roles nocturnos del Pueblo. |
+| `char_primo_juan`, `char_lider_umbanda` | `[HECHO ✓]` | Roles Independientes. |
+| `char_fantasma` | `[HECHO ✓]` | Espectador / cámara libre fantasma. |
 
-#### 1.2 Personajes — Roles Especiales (Vistas Nocturnas)
-Ruta de exportación: `/public/assets/sprites/chars/{key}.png` y `.json` (`32x32 px`, 5 Frame Tags).
+#### 1.2 VFX de Habilidades (`/public/assets/sprites/vfx/{key}.png` + `.json`) — **18/18 COMPLETOS**
+| Keys | Estado | Notas |
+| :--- | :--- | :--- |
+| `vfx_huellas`, `vfx_aura_curandera`, `vfx_agua_bendita`, `vfx_ritual_umbanda` | `[HECHO ✓]` | Core Beta 1 (huellas exclusivas de Lobizón y Lobizón Alfa). |
+| `vfx_zarpazo`, `vfx_furia_luna_llena`, `vfx_transformacion_lobizon`, `vfx_silbido_pombero`, `vfx_punalada_primo`, `vfx_rezo_cura`, `vfx_escaneo_baqueano`, `vfx_herida_lobizon`, `vfx_recado_punto`, `vfx_rango_objetivo`, `vfx_celda_candado`, `vfx_polvo_pasos`, `vfx_cadena_umbanda`, `vfx_sello_intendente` | `[HECHO ✓]` | Todos exportados y conectados al motor. |
+| `prop_tumba_umbanda` (`32x32`, tags: `idle`, `hover`) | `[NUEVO — AÑADIDO]` | Tumba especial/destacada interactiva en el Cementerio donde el Líder Umbanda hace clic para abrir el menú de conversión. |
 
-| Key | Facción | Estado | Rasgos clave (silueta reconocible de noche) |
-| :--- | :--- | :--- | :--- |
-| `char_lobizon` | Lobizones | `[ACTIVO EN CÓDIGO]` | Criatura lupina encorvada, pelaje pardo-oscuro/grisáceo, ojos ámbar/rojos y garras visibles. |
-| `char_lobizon_alfa` | Lobizones | `[ACTIVO EN CÓDIGO]` | Más corpulento que el Lobizón común, melena erizada oscura, cicatriz o marca clara, ojos intensos. |
-| `char_pombero` | Lobizones | `[ACTIVO EN CÓDIGO]` | Sombrero de paja grande (muy reconocible en silueta), poncho/ropa oscura gastada, aspecto enigmático. |
-| `char_comisario` | Pueblo | `[ACTIVO EN CÓDIGO]` | Uniforme policial azul/gris con gorra visera, placa dorada en pecho y cinturón. |
-| `char_curandera` | Pueblo | `[ACTIVO EN CÓDIGO]` | Pañuelo/chal verde hierba o tierra, bolso de tela y ramillete de yuyos en mano (`props_overlay`). |
-| `char_baqueano` | Pueblo | `[ACTIVO EN CÓDIGO]` | Sombrero de ala ancha de cuero/campo, poncho al hombro, linterna o facón al cinto. |
-| `char_intendente` | Pueblo | `[ACTIVO EN CÓDIGO]` | Saco/traje formal claro u oscuro con banda municipal celeste y blanca / detalle dorado. |
-| `char_cura` | Pueblo | `[ACTIVO EN CÓDIGO]` | Sotana negra/violácea oscura, cuello clerical blanco y cruz visible en pecho o mano. |
-| `char_primo_juan` | Independientes | `[ACTIVO EN CÓDIGO]` | Figura solitaria intimidante, campera/capa oscura o ropa gauchesca raída y facón brillante en mano. |
-| `char_lider_umbanda` | Independientes | `[ACTIVO EN CÓDIGO]` | Túnica/vestimenta ceremonial blanca con cintas rojas y verdes, collares (guías) y báculo o vela ritual. |
+#### 1.3 Sprites Animados de las 20 Tareas Específicas (`/public/assets/sprites/vfx/{key}.png` + `.json`)
+Todas conectadas por `task_id` en código; cada una ubicada sobre un **objeto concreto** de su edificio/zona (con 3 edificios sin tareas por noche):
 
-#### 1.3 Efectos de Habilidades y VFX de Roles
-Ruta de exportación: `/public/assets/sprites/vfx/{key}.png` y `.json`.
-
-| Key | Tamaño | Estado | Frame Tags y especificación |
-| :--- | :---: | :--- | :--- |
-| `vfx_huellas` | `32x32` | `[ACTIVO EN CÓDIGO]` | `step` (1f, 1000ms): par de huellas de garra de lobizón con contraste sutil para verse de noche. |
-| `vfx_aura_curandera` | `32x32` | `[ACTIVO EN CÓDIGO]` | `protect` (4f, 150ms, loop): aro y hojitas/partículas de luz verde/dorada suave alrededor del protegido. |
-| `vfx_agua_bendita` | `32x32` | `[ACTIVO EN CÓDIGO]` | `splash` (5f, 90ms, sin loop): salpicadura de agua celeste brillante con destellos. |
-| `vfx_ritual_umbanda` | `48x48` | `[ACTIVO EN CÓDIGO]` | `ritual_idle` (2f, 400ms: cabeza de cerdo + velas rojas apagadas), `ritual_progress` (4f, 180ms: velas parpadeando), `ritual_complete` (4f, 160ms, loop: velas encendidas + aura verde pulsante). |
-| `vfx_zarpazo` | `32x32` | `[ACTIVO EN CÓDIGO]` | `slash` (4f, 70ms, sin loop): corte de 3 garras rojo/blanco al golpear un Lobizón. |
-| `vfx_furia_luna_llena` | `48x48` | `[ACTIVO EN CÓDIGO]` | `burst` (5f, 90ms, sin loop): estallido plateado/carmesí para el golpe mortal de Luna Llena del Lobizón Alfa. |
-| `vfx_transformacion_lobizon` | `32x32` | `[ACTIVO EN CÓDIGO]` | `morph` (4f, 80ms, sin loop): nube de sombra y destello rojizo al transformarse 8 segundos. |
-| `vfx_punalada_primo` | `32x32` | `[ACTIVO EN CÓDIGO]` | `stab` (4f, 70ms, sin loop): arco metálico rápido del facón de Primo Juan. |
-| `vfx_rezo_cura` | `32x32` | `[ACTIVO EN CÓDIGO]` | `pray` (4f, 150ms, sin loop): destello dorado/celeste de plegaria al desconvertir a un jugador. |
-| `vfx_cadena_umbanda` | `32x32` | `[ACTIVO EN CÓDIGO]` | `break` (5f, 100ms, sin loop): humo verde/carmesí al morir convertidos en cadena cuando cae el Líder Umbanda. |
-| `vfx_sello_intendente` | `32x32` | `[ACTIVO EN CÓDIGO]` | `reveal` (4f, 120ms, sin loop): destello/emblema dorado sobre el Intendente al revelar su cargo x2 en la Plaza. |
-| `vfx_silbido_pombero` | `32x32` | `[LISTO PARA PRODUCIR]` | `wave` (4f, 140ms, loop): ondas tenues o destello sombrío asociado al silbido del Pombero. |
-| `vfx_escaneo_baqueano` | `32x32` | `[LISTO PARA PRODUCIR]` | `track` (4f, 180ms, loop): marcas sutiles de enfoque/huella visual mientras el Baqueano acumula 5s. |
-| `vfx_herida_lobizon` | `32x32` | `[LISTO PARA PRODUCIR]` | `wound` (2f, 400ms, loop): marca de rasguño visible a los Lobizones sobre víctimas heridas que requieren más golpes. |
-| `vfx_recado_punto` | `32x32` | `[ACTIVO EN CÓDIGO]` | `beacon` (4f, 220ms, loop): marcador cálido/dorado sobre cada `task_point` activo del Pueblo. |
-| `vfx_rango_objetivo` | `32x32` | `[LISTO PARA PRODUCIR]` | `hostile` (2f, 300ms: anillo rojo bajo pies del objetivo en rango de ataque), `ally` (2f, 300ms: anillo verde para Curandera). |
-| `vfx_celda_candado` | `32x32` | `[LISTO PARA PRODUCIR]` | `locked` (2f, 500ms, loop): candado/indicador visual en la celda de la Comisaría cuando hay un preso adentro. |
-| `vfx_polvo_pasos` | `16x16` | `[LISTO PARA PRODUCIR]` | `puff` (3f, 80ms, sin loop): nubecita sutil de tierra colorada al correr por calles de tierra. |
+| # | Key | Estado | Ubicación / Objeto específico | Animación (`task_idle` -> `task_working` -> `task_done`) |
+| :-: | :--- | :--- | :--- | :--- |
+| 0 | `vfx_task_progreso` | `[FALTA]` | Genérico reutilizable | Aro/herramienta con chispitas girando -> check verde. |
+| 1 | `prop_task_cirios` | `[FALTA]` | Iglesia — Altar mayor | Cirios apagados -> encendiendo llamas -> velas brillando. |
+| 2 | `prop_task_campana` | `[NUEVO — AÑADIDO]` | Iglesia — Cuerda del campanario | Cuerda quieta -> tirando/oscilando -> asegurada. |
+| 3 | `prop_task_confesionario` | `[NUEVO — AÑADIDO]` | Iglesia — Confesionario lateral | Puerta entreabierta -> acomodando cortina/cruz -> cerrado. |
+| 4 | `prop_task_actas` | `[FALTA]` | Municipio — Mesa de entradas | Hojas sueltas -> hojeando y sellando -> expediente cerrado. |
+| 5 | `prop_task_archivero` | `[NUEVO — AÑADIDO]` | Municipio — Archivero oficina | Cajón abierto con carpetas -> ordenando archivos -> cerrado con llave. |
+| 6 | `prop_task_bandera` | `[NUEVO — AÑADIDO]` | Municipio — Pedestal de bandera | Bandera caída/torcida -> izando y acomodando -> erguida. |
+| 7 | `prop_task_barriles` | `[FALTA]` | Bar — Depósito de barriles | Barriles flojos -> martillando tapa -> asegurados. |
+| 8 | `prop_task_cafetera` | `[NUEVO — AÑADIDO]` | Bar — Barra principal | Chopp/cafetera sucia -> limpiando barra con espuma -> reluciente. |
+| 9 | `prop_task_truco` | `[NUEVO — AÑADIDO]` | Bar — Mesa de truco | Cartas y vasos tirados -> juntando mazo -> mesa ordenada. |
+| 10 | `prop_task_postigos` | `[FALTA]` | Casa Oeste — Ventana frontal | Postigo abierto golpeando -> cerrando pasador -> trabado. |
+| 11 | `prop_task_pava` | `[NUEVO — AÑADIDO]` | Casa Oeste — Cocina / mesa | Brasas bajas con pava -> avivando fuego/vapor -> agua lista. |
+| 12 | `prop_task_farol` | `[FALTA]` | Casa Sur — Mesa de farol | Farol a kerosene apagado -> subiendo mecha -> llama estable. |
+| 13 | `prop_task_biblioteca` | `[NUEVO — AÑADIDO]` | Casa Sur — Estantería/escritorio | Libros caídos -> acomodando lomos -> estante ordenado. |
+| 14 | `prop_task_lena` | `[FALTA]` | Casa del Este — Rincón de hogar | Troncos sueltos -> apilando leña -> pila atada. |
+| 15 | `prop_task_alacena` | `[NUEVO — AÑADIDO]` | Casa del Este — Alacena/despensa | Frascos desordenados -> cerrando puertas -> despensa cerrada. |
+| 16 | `prop_task_rugby` | `[FALTA]` | Cancha de Rugby — Banco de suplentes | Pelotas sueltas -> metiendo en bolsa -> bolsa atada. |
+| 17 | `prop_task_marcador` | `[NUEVO — AÑADIDO]` | Cancha de Rugby — Poste/marcador | Tablero torcido -> poniendo números en 0 -> marcador listo. |
+| 18 | `prop_task_fuente` | `[NUEVO — AÑADIDO]` | Plaza Central — Válvula de fuente | Rejilla con hojas -> destapando chorro -> agua limpia. |
+| 19 | `prop_task_flores` | `[FALTA]` | Cementerio — Panteón / lápida oeste | Florero vacío -> poniendo ramo -> flores frescas. |
+| 20 | `prop_task_bomba` | `[FALTA]` | Avenida — Bomba de agua en esquina | Manivela quieta -> bombeando con gotas -> balde lleno. |
 
 ---
 
-### PRIORIDAD 2: EDIFICIOS, ENTORNO, ILUMINACIÓN Y AMBIENTE (DÍA, NOCHE Y LUNA LLENA)
+### PRIORIDAD 2: EDIFICIOS (FACHADAS 3/4 + INTERIORES), ÁRBOLES, RUGBY Y AMBIENTE
 
-> **Regla de modularidad:** Todo lo que se repita en el mapa (suelos, césped, caminos, veredas, paredes, techos, árboles, faroles, muebles) DEBE diseñarse como **tilesets / spritesheets reutilizables en grilla de `32x32 px`** para ensamblar en Tiled sin duplicar texturas.
+#### 2.1 Tilesets, Ambiente y Luces
+| Asset | Estado | Notas |
+| :--- | :--- | :--- |
+| `/public/assets/maps/tileset_san_jaime.png` (`256x128`) | `[HECHO ✓]` | Tileset base 8x4 tiles. |
+| `vfx_mascara_luz.png`, `vfx_nubes_sombra_dia.png` | `[HECHO ✓]` | Máscara de linterna y sombra de nubes. |
+| `vfx_luz_farol`, `vfx_bichos_luz`, `vfx_luciernagas`, `vfx_niebla_cementerio`, `vfx_fuente_agua`, `vfx_hojas_dia`, `vfx_luna_llena_polvo`, `vfx_ventanas_luz` | `[HECHO ✓]` | Todos los VFX de ambiente y luces exportados y activos. |
+| `sheet_arboles_litoral.png` (6 árboles: `tree_lapacho_rosa`, `tree_lapacho_amarillo`, `tree_ceibo`, `tree_sauce`, `tree_jacaranda`, `tree_cipres` + arbustos densos) | `[FALTA]` | Spritesheet modular `32x32`/`64x64` tronco + copa. |
+| `sheet_rugby_lines.png` (líneas finas 2px, esquinas, 22m, 10m, in-goal, arcos H `32x64`) | `[FALTA]` | Reemplazará las líneas dibujadas por motor al llegar Tiled. |
+| `sheet_arquitectura_34.png` (fachadas frontales 3/4 de `2 tiles` de alto + techos modulares) | `[FALTA]` | Vista desde un poco más abajo mostrando paredes/ventanas/carteles. |
+| `sheet_interiores.png` (mobiliario rico para los 7 edificios base + 6 nuevos) | `[FALTA]` | Alfombras, mostradores, celdas, bibliotecas, camas, estanterías, etc. |
 
-#### 2.1 Spritesheets / Tilesets Reutilizables del Entorno
-Ruta base: `/public/assets/maps/tileset_san_jaime.png` (principal) o sheets modulares adicionales en `/public/assets/maps/sheets/{key}.png`.
-
-1. **Terrenos y Suelos (`suelo` — `sheet_terrenos.png`, tiles `32x32`):**
-   - **Césped / Pasto (variantes reutilizables):** pasto liso base, pasto con matas cortas, pasto con yuyos/trébol, pasto con florcitas silvestres, pasto seco/pisado (bordes de transición a tierra).
-   - **Calles y Caminos:** tierra colorada/ripio del litoral (centro + 4 bordes + 4 esquinas + intersecciones), calle empedrada/asfalto gastado, vereda de baldosas con cordón.
-   - **Zonas Especiales:** baldosas de la Plaza Central (patrón damero cálido), gravilla gris/oscura del Cementerio, césped rayado de Cancha de Rugby + líneas blancas (recta H, recta V, esquina, círculo central, área de in-goal).
-   - **Pisos Interiores reutilizables:** tablones de madera (casas/bar/escuela), mosaico claro/ajedrezado (iglesia/municipio), baldosa gris-azulada (comisaría/salita), piso de cemento alisado (galpón/estación), piso rústico de almacén.
-2. **Vegetación y Props Exteriores (`objetos_bajos`, `colisiones`, `objetos_altos` — `sheet_entorno_props.png`, grilla `32x32`):**
-   - **Árboles reutilizables (tronco sólido en `colisiones` + copa en `objetos_altos`):** lapacho rosado/amarillo, árbol frondoso de plaza (`64x64` = 2x2 tiles), ciprés de cementerio, arbustos, canteros con flores y cercos vivos.
-   - **Iluminación y Mobiliario Urbano:** farol colonial de plaza/calle (base en `colisiones` + cabeza en `objetos_altos`, versión apagada de día y encendida de noche), farolito de pared junto a puertas, banco de plaza, fuente/monumento central de plaza (`64x64`), tacho de basura, cartel de calle, mástil con bandera argentina.
-   - **Cementerio y Cancha de Rugby:** reja perimetral de hierro forjado (H, V, esquinas y portón abierto), lápidas/tumbas (3 variantes: cruz, monolito, panteón chico), pedestal del altar Umbanda, arcos en H de rugby (`32x64`), banco de suplentes.
-   - **Entradas evidentes (CRÍTICO para jugabilidad):** felpudo/umbral luminoso de puerta (`32x32` en 4 orientaciones N/S/E/O), marco de puerta abierto con escalón de entrada, cartelito/flecha de entrada y placa policial en la entrada de Comisaría.
-3. **Paredes y Techos Modulares (`colisiones` y `techos` — `sheet_arquitectura.png`, grilla `32x32`):**
-   - **Paredes (`collides: true`) con ventanas (versión día apagada y versión noche con luz interior cálida opcional), puertas y esquinas:** ladrillo visto, revoque blanco cal con zócalo, fachada azul institucional (Comisaría), madera rústica (Galpón/Estación), piedra/hierro (Cementerio).
-   - **Techos modulares para capa `techos` (se transparentan a `alpha: 0.15` al entrar, siempre recortados sobre la abertura de puerta):** chapa acanalada gris/zinc, teja colonial terracota, techo a dos aguas de iglesia (con cruz/campanario), techo pizarra institucional, toldo rayado (Bar/Almacén).
-4. **Mobiliario Interior Reutilizable (`objetos_bajos` / `colisiones` — `sheet_interiores.png`, grilla `32x32`):**
-   - Mesas (redondas y rectangulares), sillas, mostrador/barra de bar, barriles, estanterías con frascos/mercadería, escritorios con papeles, bancos de iglesia, altar de iglesia con cirios, barrotes de celda + camastro de comisaría, camilla y botiquín médico, pizarra y pupitres escolares, camas y mesitas de luz, cajas/fardos de campo.
-
-#### 2.2 Efectos de Ambiente, Luces y Escenario de Día / Noche / Luna Llena
-Ruta de exportación: `/public/assets/sprites/vfx/{key}.png` y `.json`.
-
-| Key | Tamaño | Estado | Frame Tags y propósito en escena |
-| :--- | :---: | :--- | :--- |
-| `vfx_luz_farol` | `64x64` | `[ACTIVO EN CÓDIGO]` | `glow` (3f, 220ms, loop): halo cálido amarillento con leve titileo alrededor de cada farol encendido de noche y en entradas de edificios. |
-| `vfx_bichos_luz` | `32x32` | `[ACTIVO EN CÓDIGO]` | `swarm` (4f, 160ms, loop): píxeles/bichitos y polillas diminutas orbitando los faroles encendidos durante la noche. |
-| `vfx_luciernagas` | `32x32` | `[ACTIVO EN CÓDIGO]` | `float` (4f, 260ms, loop): luciérnagas cálidas parpadeando suavemente en zonas de pasto, plaza y cancha de rugby de noche. |
-| `vfx_niebla_cementerio` | `64x32` | `[ACTIVO EN CÓDIGO]` | `drift` (4f, 340ms, loop): bruma rasante semitransparente flotando dentro del Cementerio de noche. |
-| `vfx_fuente_agua` | `64x64` | `[ACTIVO EN CÓDIGO]` | `flow` (4f, 180ms, loop): agua animada con reflejos cayendo en la fuente central de la Plaza (visible de día en `DAY_MEETING` y con reflejo lunar de noche). |
-| `vfx_hojas_dia` | `32x32` | `[ACTIVO EN CÓDIGO]` | `drift` (4f, 240ms, loop): pétalos de lapacho / hojitas cayendo con el viento durante el escenario de **Día** (`DAWN` / `DAY_MEETING`). |
-| `vfx_luna_llena_polvo` | `32x32` | `[ACTIVO EN CÓDIGO]` | `shimmer` (4f, 260ms, loop): motas plateadas/azuladas tenues flotando en el aire exclusivamente en noches de **Luna Llena** (Noche 3, 6, 9...). |
-| `vfx_mascara_luz` | `256x256` | `[LISTO PARA PRODUCIR]` | PNG simple opcional (sin animación): máscara radial pixelada/dithered para reemplazar el gradiente suave del círculo de linterna/visión en `RenderTexture`. |
-| `vfx_nubes_sombra_dia` | `128x64` | `[LISTO PARA PRODUCIR]` | PNG semitransparente opcional: sombra suave de nubes cruzando lentamente la Plaza durante el escenario de **Día**. |
-| `vfx_ventanas_luz` | `32x32` | `[LISTO PARA PRODUCIR]` | `warm` (2f, 600ms, loop): reflejo cálido proyectado al suelo desde ventanas de casas/bar de noche. |
-
-#### 2.3 Catálogo de Edificios (Vista Externa + Techo + Vista Interna)
-Todos los edificios jugables requieren **3 vistas coordinadas en Tiled**:
-- **Vista Externa:** fachada (`colisiones` con puertas abiertas bien visibles) + techo removible en `techos` (recortado sobre la entrada para que la puerta siempre se vea).
-- **Vista Interna:** suelo interior (`suelo`) + mobiliario y decoración característica (`objetos_bajos` y colisiones internas).
-
-##### A. Edificios y Zonas Base (Beta 1 — `[ACTIVO EN CÓDIGO]`)
-| `zone_id` | Tipo | Vista Externa | Vista Interna |
-| :--- | :--- | :--- | :--- |
-| `plaza` | Exterior | Damero central, fuente animada (`vfx_fuente_agua`), canteros, faroles y bancos. | Espacio abierto (15 puntos `plaza_gather` en círculo para `DAY_MEETING`). |
-| `iglesia` | Edificio | Fachada blanco cal, techo a dos aguas con cruz, puerta sur amplia con faroles y escalinata. | Piso damero claro, filas de bancos de madera, altar al norte con cirios (`task_point`). |
-| `municipio` | Edificio | Fachada institucional colonial, techo pizarra, bandera/cartel, puerta sur. | Piso madera/mosaico, escritorios de actas, archiveros y mesa de intendencia (`task_point`). |
-| `comisaria` | Edificio (exclusivo Comisario) | Fachada azul/gris con franja dorada, techo azul oscuro, placa/cartel policial en puerta sur. | Mostrador de guardia, escritorio y **celda con barrotes** + camastro en el fondo. |
-| `bar` | Edificio | Fachada de ladrillo visto, techo terracota, toldo/cartel de bar/pulpería, puerta este. | Piso de madera, barra larga con botellas, mesas con sillas y barriles (`task_point`). |
-| `cementerio` | Exterior cercado | Muro/reja de hierro forjado, portón abierto al oeste con faroles, cipreses y niebla. | Gravilla, tumbas variadas y **altar central (`ritual_altar`)** para el Líder Umbanda. |
-| `cancha_rugby` | Exterior | Césped verde con líneas blancas reglamentarias y arcos en H. | Campo abierto con zona de pelotas/suplentes (`task_point`). |
-| `casa_1` | Edificio | Casa de ladrillo visto con techo terracota, postigos de madera, puerta norte. | Living/comedor con mesa, sillas, cama y ventana (`task_point`). |
-| `casa_2` | Edificio | Casa blanca revocada con techo terracota y macetas en la entrada norte. | Cocina/comedor rústico, farol de mesa y mobiliario hogareño (`task_point`). |
-| `casa_3` | Edificio | Casa de ladrillo con techo de chapa/pizarra y pila de leña afuera, puerta norte. | Interior hogareño sencillo con hogar/leña y mesa (`task_point`). |
-
-##### B. Nuevos Tipos de Edificios Propuestos (Expansión del Pueblo — `[LISTO PARA PRODUCIR]`)
-| `zone_id` futuro | Nombre | Vista Externa | Vista Interna |
-| :--- | :--- | :--- | :--- |
-| `almacen` | Almacén de Ramos Generales | Fachada ladrillo/ocre, toldo rayado, cartel "ALMACÉN", cajones en la vereda y entrada ancha. | Mostrador de madera, balanza antigua, estanterías con yerba/conservas, bolsas de harina. |
-| `salita_medica` | Salita / Dispensario | Fachada blanca limpia con cruz sanitaria junto a la puerta y techo de chapa clara. | Sala de espera con bancos, escritorio de enfermería, camilla, vitrina/botiquín de remedios. |
-| `escuela` | Escuela Primaria Rural | Fachada blanca con galería frontal, mástil con bandera en patio y techo a dos aguas. | Aula con pizarrón verde, escritorio docente, 4-6 pupitres de madera y biblioteca chica. |
-| `estacion_tren` | Vieja Estación de Tren | Edificio ferroviario de ladrillo visto con techo a dos aguas, alero de andén, reloj y cartel "SAN JAIME". | Boletería con ventanilla, bancos largos de madera de espera, valijas/bultos viejos. |
-| `club_social` | Club Social / Sede Rugby | Fachada cálida con cartel de club junto a la cancha de rugby y galería con mesas afuera. | Mesas de truco/cartas, vitrina de trofeos de rugby, cantina chica y banderines. |
-| `galpon_campo` | Galpón / Taller Rural | Estructura de chapa y madera, portón corredizo ancho siempre bien visible, herramientas afuera. | Piso de cemento, fardos de pasto, banco de herramientas, estantes y bidones/faroles. |
+#### 2.2 Catálogo de Edificios (Exteriores 3/4 + Interiores Ricos)
+- **Base en las 3 disposiciones (`72x54`)**: `plaza`, `iglesia`, `municipio`, `comisaria`, `bar`, `cementerio`, `cancha_rugby`, `casa_1`, `casa_2`, `casa_3` — `[FALTA]` arte Tiled definitivo en `/public/assets/maps/san_jaime_*.json` (hoy funcionan con el mapa modular 72x54 + `tileset_san_jaime.png`).
+- **Expansión futura de edificios**: `almacen`, `salita_medica`, `escuela`, `estacion_tren`, `club_social`, `galpon_campo` — `[FALTA]` (para sumar cuando PC 2 arme los `.tmx`/`.json`).
 
 ---
 
-### PRIORIDAD 3: SPRITES PARA MENÚ, TRANSICIONES, CHATS, HUD Y BOTONES
+### PRIORIDAD 3: BOTONES DE HABILIDADES, INTERFACES DE JUEGO Y MENÚ
 
-> **ESTADO: `[ANOTADO — NO APLICAR EN CÓDIGO AÚN]`**
-> Esta sección queda documentada como inventario completo para PC 2 y referencia futura. **NO implementar ni cargar estos sprites en código hasta que el agente de specs lo pida expresamente.**
+Ruta de exportación: `/public/assets/ui/{key}.png` (y `.json` cuando tenga estados `normal`, `hover`, `pressed`, `disabled`).
 
-Ruta futura de exportación: `/public/assets/ui/{key}.png` (y `.json` cuando sean spritesheets de estados).
+#### 3.1 Botones de Habilidad (Círculos / Placas Táctiles `64x64 px` con 4 estados) — `[NUEVO — AÑADIDO]`
+| Key | Rol / Uso | Diseño visual requerido |
+| :--- | :--- | :--- |
+| `ui_btn_transformar_lobizon` | Lobizón / Alfa / Pombero | Botón circular oscuro/carmesí con silueta de cabeza de lobo transformándose (habilitado desde cualquier lugar). |
+| `ui_btn_zarpazo` | Lobizón / Alfa / Pombero | Botón carmesí con 3 marcas de garra (estado bloqueado durante el warmup de 10 s y usado tras el 1 golpe nocturno). |
+| `ui_btn_furia_luna_llena` | Lobizón Alfa (Luna Llena) | Botón azul-plateado/rojo brillante con luna llena y garras. |
+| `ui_btn_silbido_pombero` | El Pombero (Día) | Botón ocre oscuro con sombrero de paja y ondas de silbido. |
+| `ui_btn_aplicar_yuyos` | Curandera (Noche) | Botón verde hierba con ramillete de yuyos y brillo dorado. |
+| `ui_btn_cuaderno_baqueano` | Baqueano (Noche) | Botón cuero/madera con libreta y lupa/huella. |
+| `ui_btn_encarcelar` | Comisario (Día / Inicio Noche) | Botón azul policial con esposas/reja. |
+| `ui_btn_abrir_celda` | Comisario (Noche) | Botón azul con llaves de celda e indicador de mensajes. |
+| `ui_btn_ejecutar_preso` | Comisario (Dentro de celda, 1x) | Botón peligro rojo oscuro con revólver/calavera y marco de advertencia. |
+| `ui_btn_revelar_intendente` | Intendente (Día) | Botón dorado con banda municipal y sello `x2`. |
+| `ui_btn_agua_bendita` | El Cura (Día, 1x) | Botón celeste con frasco/gota brillante y cruz. |
+| `ui_btn_rezar` | El Cura (Noche) | Botón violáceo con manos rezando/cruz (variante con halo `x2` en Iglesia). |
+| `ui_btn_punalada_primo` | Primo Juan (Noche) | Botón violeta oscuro con facón brillante. |
+| `ui_btn_ritual_umbanda` | Líder Umbanda (Altar, mantener 10 s) | Botón verde oscuro con velas rojas y anillo de progreso circular (la selección se abre haciendo clic en una tumba). |
+| `ui_btn_hacer_recado` | Pueblo (Noche, mantener 2.5 s) | Botón ámbar/dorado con mano/herramienta y anillo de progreso. |
 
-#### 3.1 Pantalla Principal y Menús (`[ANOTADO — NO APLICAR EN CÓDIGO AÚN]`)
-- `ui_logo_san_jaime.png` (`320x120 px`): Logotipo pixel-art del título *Town of San Jaime* con estética litoral nocturna (tierra/madera/luna).
-- `ui_bg_menu_plaza.png` (`480x270 px`, escalable con `pixelArt`): Ilustración pixel-art de fondo de la Plaza de San Jaime al anochecer con faroles encendidos y silueta lejana.
-- `ui_panel_9slice_wood.png` (`48x48 px`, 9-slice): Panel base de madera/adobe oscuro con borde cálido para tarjetas de lobby y modales.
-- `ui_panel_9slice_parchment.png` (`48x48 px`, 9-slice): Panel pergamino/cal para actas de votación en la Plaza y cartas de rol.
-- `ui_panel_9slice_jail.png` (`48x48 px`, 9-slice): Marco metálico/azulado con detalle de barrotes para la pantalla de celda del Comisario.
+#### 3.2 Interfaces de Juego In-Game (Comisaría, Umbanda, Baqueano, Cura, Chats y Plaza) — `[NUEVO — AÑADIDO]`
+| Key | Tamaño | Estado | Descripción |
+| :--- | :---: | :--- | :--- |
+| `ui_comisaria_frame_9slice.png` | `64x64` | `[NUEVO — AÑADIDO]` | Marco principal metálico azulado/remachado para la interfaz de celda del Comisario y del preso. |
+| `ui_comisaria_barrotes_overlay.png` | `256x144` | `[NUEVO — AÑADIDO]` | Reja/barrotes semitransparentes en los bordes de la pantalla cuando estás encarcelado. |
+| `ui_comisaria_placa.png` | `48x48` | `[NUEVO — AÑADIDO]` | Placa dorada policial de San Jaime para el encabezado de la Comisaría. |
+| `ui_comisaria_chat_bg.png` | `48x48` (9-slice) | `[NUEVO — AÑADIDO]` | Fondo oscuro frío del chat privado de interrogatorio. |
+| `ui_umbanda_modal_bg.png` | `64x64` (9-slice) | `[NUEVO — AÑADIDO]` | Marco de piedra/tierra con velas rojas en esquinas para el menú que se abre al clickear una tumba. |
+| `ui_umbanda_barra_progreso.png` | `128x20` | `[NUEVO — AÑADIDO]` | Barra ritual de 0 a 10 s que pasa de rojo a verde brillante. |
+| `ui_baqueano_cuaderno_bg.png` | `64x64` (9-slice) | `[NUEVO — AÑADIDO]` | Cuaderno de campo de cuero/papel ajado para el registro de auras detectadas. |
+| `ui_cura_rezo_bg.png` | `64x64` (9-slice) | `[NUEVO — AÑADIDO]` | Panel de madera tallada/vitral para la lista de rezos nocturnos del Cura. |
+| `ui_chat_bg_dia.png` | `48x48` (9-slice) | `[FALTA]` | Fondo cálido del Chat del Pueblo (Lobby y Plaza). |
+| `ui_chat_bg_lobizones.png` | `48x48` (9-slice) | `[FALTA]` | Fondo oscuro carmesí con rasguños del Chat de Manada. |
+| `ui_chat_bg_fantasmas.png` | `48x48` (9-slice) | `[FALTA]` | Fondo brumoso violáceo del Chat de Fantasmas. |
+| `ui_pizarra_bajas.png` | `48x48` (9-slice) | `[FALTA]` | Cartelera parroquial/boletín de víctimas del amanecer. |
+| `ui_barra_espectador_9slice.png` | `48x48` (9-slice) | `[FALTA]` | Marco inferior del Modo Espectador. |
+| `ui_contador_tareas_bg.png` | `96x32` (9-slice) | `[NUEVO — AÑADIDO]` | Recuadro compacto de contador de tareas nocturnas del Pueblo (`X / Y`). |
 
-#### 3.2 Escenas de Transición (Anochecer, Luna Llena, Amanecer y Victoria — `[ANOTADO — NO APLICAR EN CÓDIGO AÚN]`)
-- `ui_transicion_anochecer.png` (`480x270 px`): Viñeta/ilustración del sol cayendo detrás de San Jaime para el texto *"Anochece en San Jaime..."*.
-- `ui_transicion_luna_llena.png` (`480x270 px`): Variante especial para Noches 3, 6, 9... con una luna llena plateada gigante sobre la silueta de la Iglesia y árboles.
-- `ui_transicion_amanecer.png` (`480x270 px`): Ilustración cálida del sol saliendo sobre la Plaza Central para *"Amanece en San Jaime..."*.
-- `ui_marco_texto_transicion.png` (`320x96 px`, 9-slice): Placa/ornamento sutil que enmarca el texto de transición y la tarjeta secreta del rol en `DUSK`.
-- `ui_banner_victoria_pueblo.png`, `ui_banner_victoria_lobizones.png`, `ui_banner_victoria_primo.png`, `ui_banner_victoria_umbanda.png` (`320x96 px`): Cabeceras ilustradas para la pantalla de `GAME_OVER` según la facción ganadora.
-
-#### 3.3 Recuadros y Fondos de Chat (`[ANOTADO — NO APLICAR EN CÓDIGO AÚN]`)
-- `ui_chat_bg_dia.png` (`48x48 px`, 9-slice): Fondo y borde cálido madera/pergamino oscuro para el **Chat del Pueblo** (Lobby y `DAY_MEETING`).
-- `ui_chat_bg_lobizones.png` (`48x48 px`, 9-slice): Recuadro oscuro con acento carmesí y detalle de garras para el **Chat Privado de Lobizones**.
-- `ui_chat_bg_celda.png` (`48x48 px`, 9-slice): Recuadro gris-azulado con barrotes/remaches para el **Chat de Celda (Comisario y Preso)**.
-- `ui_chat_bg_fantasmas.png` (`48x48 px`, 9-slice): Recuadro violáceo brumoso semitransparente para el **Chat de Fantasmas (Espectadores)**.
-- `ui_chat_input_9slice.png` (`32x32 px`, 9-slice): Caja de entrada de texto para todos los chats.
-- `ui_pizarra_bajas.png` (`48x48 px`, 9-slice): Recuadro tipo aviso parroquial/boletín de plaza para el reporte de víctimas al amanecer.
-- `ui_barra_espectador_9slice.png` (`48x48 px`, 9-slice): Marco dedicado para la barra inferior del Modo Espectador.
-
-#### 3.4 Botones (Spritesheet 4 Estados: `normal`, `hover`, `pressed`, `disabled` — `[ANOTADO — NO APLICAR EN CÓDIGO AÚN]`)
-- `ui_btn_primary_9slice.png` (`48x48 px` por estado): Botón principal terracota (Crear sala, Iniciar partida, Votar).
-- `ui_btn_secondary_9slice.png` (`48x48 px` por estado): Botón secundario madera oscura (Unirse, Cerrar, Opciones).
-- `ui_btn_danger_9slice.png` (`48x48 px` por estado): Botón peligro carmesí (Zarpazo, Ejecutar preso, Salir).
-- `ui_btn_success_9slice.png` (`48x48 px` por estado): Botón verde hierba (Yuyos, Ritual Umbanda, Confirmar).
-- `ui_btn_action_circle.png` (`64x64 px` por estado): Botón circular grande para habilidades táctiles en celular (con anillo de cooldown).
-
-#### 3.5 Iconos de Roles, Habilidades, Votación y HUD (`[ANOTADO — NO APLICAR EN CÓDIGO AÚN]`)
-- **Retratos / Emblemas de los 11 Roles (`32x32 px`):** `ui_role_lobizon`, `ui_role_lobizon_alfa`, `ui_role_pombero`, `ui_role_pueblerino`, `ui_role_comisario`, `ui_role_curandera`, `ui_role_baqueano`, `ui_role_intendente`, `ui_role_cura`, `ui_role_primo_juan`, `ui_role_lider_umbanda`.
-- **Iconos de Botones de Habilidad (`24x24 px`):** `ui_ico_zarpazo`, `ui_ico_luna_llena`, `ui_ico_silbido`, `ui_ico_yuyos`, `ui_ico_rastreo`, `ui_ico_carcel`, `ui_ico_ejecutar`, `ui_ico_voto_x2`, `ui_ico_agua_bendita`, `ui_ico_rezo`, `ui_ico_facon`, `ui_ico_ritual`, `ui_ico_recado`.
-- **Sellos y Controles HUD (`24x24 px` salvo joystick):**
-  - `ui_joystick_base.png` (`96x96 px`) y `ui_joystick_knob.png` (`48x48 px`) para el joystick táctil móvil.
-  - `ui_ico_luna_normal.png`, `ui_ico_luna_llena.png`, `ui_ico_sol_amanecer.png`, `ui_ico_atardecer.png`.
-  - `ui_ico_chat_pueblo.png`, `ui_ico_chat_manada.png`, `ui_ico_chat_celda.png`, `ui_ico_chat_fantasma.png`.
-  - `ui_ico_sonido_on.png`, `ui_ico_sonido_off.png`, `ui_ico_fullscreen.png`, `ui_ico_brujula.png`, `ui_ico_espectador.png`.
-  - `ui_badge_aura_buena.png`, `ui_badge_aura_mala.png`, `ui_badge_aura_desconocida.png`.
-  - `ui_sello_votado.png`, `ui_sello_intendente_x2.png`, `ui_sello_muerto.png`.
+#### 3.3 Menú Principal, Transiciones, Retratos e Iconos HUD — `[FALTA]` *(sin aplicar en código hasta que el agente de specs lo pida)*
+- **Menú y paneles base:** `ui_logo_san_jaime.png` (`320x120`), `ui_bg_menu_plaza.png` (`480x270`), `ui_panel_9slice_wood.png`, `ui_panel_9slice_parchment.png`, `ui_btn_primary_9slice.png`, `ui_btn_secondary_9slice.png`, `ui_btn_danger_9slice.png`, `ui_btn_success_9slice.png`, `ui_chat_input_9slice.png`.
+- **Transiciones y Victoria:** `ui_transicion_anochecer.png`, `ui_transicion_luna_llena.png`, `ui_transicion_amanecer.png`, `ui_marco_texto_transicion.png`, `ui_banner_victoria_pueblo.png`, `ui_banner_victoria_lobizones.png`, `ui_banner_victoria_primo.png`, `ui_banner_victoria_umbanda.png`.
+- **Retratos de los 11 Roles (`32x32`):** `ui_role_lobizon` .. `ui_role_lider_umbanda`.
+- **Controles e indicadores HUD:** `ui_joystick_base.png` (`96x96`), `ui_joystick_knob.png` (`48x48`), `ui_ico_luna_normal`, `ui_ico_luna_llena`, `ui_ico_sol_amanecer`, `ui_ico_atardecer`, `ui_ico_chat_*`, `ui_ico_sonido_on/off`, `ui_ico_fullscreen`, `ui_ico_brujula`, `ui_ico_espectador`, `ui_badge_aura_buena/mala/desconocida`, `ui_sello_votado`, `ui_sello_intendente_x2`, `ui_sello_muerto`.

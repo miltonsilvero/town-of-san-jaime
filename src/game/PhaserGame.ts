@@ -10,9 +10,13 @@ export interface PhaserGameHandle {
 export function createSanJaimePhaserGame(
   parent: HTMLElement,
   onMoveInput: (dx: number, dy: number) => void,
+  onUmbandaGraveClick?: () => void,
 ): PhaserGameHandle {
   const scene = new SanJaimeScene();
   scene.setMoveCallback(onMoveInput);
+  if (onUmbandaGraveClick) {
+    scene.setUmbandaGraveClickCallback(onUmbandaGraveClick);
+  }
 
   const game = new Phaser.Game({
     type: Phaser.AUTO,

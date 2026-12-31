@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { MAP_LAYOUT_IDS, MAP_LAYOUT_LABELS, type MapLayoutId } from '../shared/contract.ts';
 import type { ClientInput, GameStateSnapshot, RoleId } from '../shared/types.ts';
 import { ALL_ROLE_IDS, ROLE_DEFINITIONS } from '../game/roles/index.ts';
 
@@ -9,6 +10,7 @@ interface LobbyScreenProps {
   connectionError: string | null;
   onCreateRoom: (playerName: string) => Promise<void>;
   onStartQuickSandbox: (playerName: string) => Promise<void>;
+  onOpenRoleInspector: () => void;
   onJoinRoom: (roomCode: string, playerName: string) => Promise<void>;
   onSendInput: (input: ClientInput) => void;
   onLeaveRoom: () => void;
@@ -21,6 +23,7 @@ export function LobbyScreen({
   connectionError,
   onCreateRoom,
   onStartQuickSandbox,
+  onOpenRoleInspector,
   onJoinRoom,
   onSendInput,
   onLeaveRoom,
@@ -219,13 +222,22 @@ export function LobbyScreen({
 
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#342b23] pt-4 text-xs text-[#a89882]">
             <span>Modo Online (PeerJS): Próximamente</span>
-            <button
-              type="button"
-              onClick={() => setShowRoleGuide((v) => !v)}
-              className="min-h-11 rounded-md border border-[#4a3d32] px-3 py-2 text-xs font-medium text-[#e5d8c3] hover:bg-[#2a231d]"
-            >
-              {showRoleGuide ? 'Ocultar guía de roles' : 'Ver los 11 roles'}
-            </button>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={onOpenRoleInspector}
+                className="min-h-11 rounded-md border border-[#b85a32] bg-[#2f1f17] px-3.5 py-2 text-xs font-semibold text-[#ffe8d6] hover:bg-[#3f291e]"
+              >
+                Inspector de Roles y Sprites
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowRoleGuide((v) => !v)}
+                className="min-h-11 rounded-md border border-[#4a3d32] px-3 py-2 text-xs font-medium text-[#e5d8c3] hover:bg-[#2a231d]"
+              >
+                {showRoleGuide ? 'Ocultar lista rápida' : 'Lista rápida'}
+              </button>
+            </div>
           </div>
 
           {showRoleGuide && <RoleGuidePanel />}
@@ -261,10 +273,17 @@ export function LobbyScreen({
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
+              onClick={onOpenRoleInspector}
+              className="min-h-11 rounded-md border border-[#b85a32] bg-[#2f1f17] px-3.5 py-2 text-xs font-semibold text-[#ffe8d6] hover:bg-[#3f291e]"
+            >
+              Inspector de Roles y Sprites
+            </button>
+            <button
+              type="button"
               onClick={() => setShowRoleGuide((v) => !v)}
               className="min-h-11 rounded-md border border-[#4a3d32] bg-[#231e19] px-3.5 py-2 text-xs font-medium text-[#f3ead8] hover:bg-[#2f2822]"
             >
-              {showRoleGuide ? 'Cerrar roles' : '11 Roles'}
+              {showRoleGuide ? 'Cerrar lista' : 'Lista rápida'}
             </button>
             <button
               type="button"
@@ -397,6 +416,30 @@ export function LobbyScreen({
                       {ALL_ROLE_IDS.map((rid) => (
                         <option key={rid} value={rid}>
                           {ROLE_DEFINITIONS[rid].name} ({ROLE_DEFINITIONS[rid].faction})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="space-y-1 sm:col-span-2">
+                    <label htmlFor="cfg-map" className="block text-xs text-[#cbbca6]">
+                      Disposición del mapa (3 diseños estilo Polus)
+                    </label>
+                    <select
+                      id="cfg-map"
+                      value={state.settings.mapLayout}
+                      onChange={(e) =>
+                        onSendInput({
+                          type: 'UPDATE_SETTINGS',
+                          settings: { mapLayout: e.target.value as MapLayoutId | 'RANDOM' },
+                        })
+                      }
+                      className="min-h-11 w-full rounded-md border border-[#544538] bg-[#181512] px-3 text-sm text-[#f3ead8]"
+                    >
+                      <option value="RANDOM">Aleatorio (sortea 1 de las 3 disposiciones al iniciar)</option>
+                      {MAP_LAYOUT_IDS.map((lid) => (
+                        <option key={lid} value={lid}>
+                          {MAP_LAYOUT_LABELS[lid].name} · {MAP_LAYOUT_LABELS[lid].subtitle}
                         </option>
                       ))}
                     </select>

@@ -17,6 +17,7 @@ import { NightHud } from './ui/NightHud.tsx';
 import { DayMeetingOverlay } from './ui/DayMeetingOverlay.tsx';
 import { DawnOverlay, DuskOverlay, GameOverOverlay } from './ui/TransitionOverlays.tsx';
 import { SandboxPanel } from './ui/SandboxPanel.tsx';
+import { RoleInspectorModal } from './ui/RoleInspectorModal.tsx';
 
 export function App() {
   const transportRef = useRef<LanWebSocketTransport | null>(null);
@@ -31,6 +32,8 @@ export function App() {
   const [muted, setMuted] = useState(false);
   const [debugDisableFog, setDebugDisableFog] = useState(false);
   const [spectator, setSpectator] = useState<SpectatorConfig>({ mode: 'follow', targetId: null });
+  const [showRoleInspector, setShowRoleInspector] = useState(false);
+  const [umbandaGraveModalSignal, setUmbandaGraveModalSignal] = useState(0);
 
   const sendInput = useCallback((input: ClientInput) => {
     transportRef.current?.sendInput(input);
@@ -71,9 +74,15 @@ export function App() {
     if (!inRoom || !phaserContainerRef.current) return;
     if (phaserHandleRef.current) return;
 
-    const handle = createSanJaimePhaserGame(phaserContainerRef.current, (dx, dy) => {
-      transportRef.current?.sendInput({ type: 'MOVE', dx, dy });
-    });
+    const handle = createSanJaimePhaserGame(
+      phaserContainerRef.current,
+      (dx, dy) => {
+        transportRef.current?.sendInput({ type: 'MOVE', dx, dy });
+      },
+      () => {
+        setUmbandaGraveModalSignal((n) => n + 1);
+      },
+    );
     phaserHandleRef.current = handle;
 
     if (gameState) {
@@ -194,6 +203,7 @@ export function App() {
             connectionError={connError}
             onCreateRoom={handleCreateRoom}
             onStartQuickSandbox={handleStartQuickSandbox}
+            onOpenRoleInspector={() => setShowRoleInspector(true)}
             onJoinRoom={handleJoinRoom}
             onSendInput={sendInput}
             onLeaveRoom={handleLeaveRoom}
@@ -209,6 +219,7 @@ export function App() {
           muted={muted}
           fullscreenSupported={isFullscreenSupported()}
           spectator={spectator}
+          umbandaGraveModalSignal={umbandaGraveModalSignal}
           onChangeSpectator={setSpectator}
           onToggleMute={handleToggleMute}
           onToggleFullscreen={() => {
@@ -236,6 +247,14 @@ export function App() {
           onToggleFog={() => setDebugDisableFog((v) => !v)}
           onSendInput={sendInput}
           onLeaveToHome={handleLeaveRoom}
+          onOpenRoleInspector={() => setShowRoleInspector(true)}
+        />
+      )}
+
+      {showRoleInspector && (
+        <RoleInspectorModal
+          initialRole={gameState?.self.role ?? undefined}
+          onClose={() => setShowRoleInspector(false)}
         />
       )}
     </div>

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { MAP_LAYERS, ZONE_IDS } from '../../../shared/contract.ts';
+import { MAP_LAYERS, MAP_LAYOUT_IDS, ZONE_IDS } from '../../../shared/contract.ts';
 import {
   extractMapMetadata,
   getFallbackTiledMap,
@@ -11,55 +11,60 @@ import { GameSimulation } from '../GameSimulation.ts';
 import type { RoleId } from '../../../shared/types.ts';
 
 function assertMapContract(): void {
-  const raw = getFallbackTiledMap();
-  const layerNames = raw.layers.map((l) => l.name);
-  for (const required of Object.values(MAP_LAYERS)) {
-    assert.ok(layerNames.includes(required), `Missing required Tiled layer: ${required}`);
+  for (const layoutId of MAP_LAYOUT_IDS) {
+    const raw = getFallbackTiledMap(layoutId);
+    assert.equal(raw.width, 72, `${layoutId}: width must be 72 tiles`);
+    assert.equal(raw.height, 54, `${layoutId}: height must be 54 tiles`);
+
+    const layerNames = raw.layers.map((l) => l.name);
+    for (const required of Object.values(MAP_LAYERS)) {
+      assert.ok(layerNames.includes(required), `${layoutId}: Missing required Tiled layer: ${required}`);
+    }
+
+    const meta = extractMapMetadata(raw);
+    const foundZones = new Set(meta.zones.map((z) => z.zoneId));
+    for (const z of ZONE_IDS) {
+      assert.ok(foundZones.has(z), `${layoutId}: Missing required zone_id: ${z}`);
+    }
+
+    assert.ok(meta.nightSpawns.length >= 15, `${layoutId}: Need >=15 night_spawn, got ${meta.nightSpawns.length}`);
+    assert.equal(meta.plazaGathers.length, 15, `${layoutId}: Need 15 plaza_gather, got ${meta.plazaGathers.length}`);
+    assert.ok(meta.taskPoints.length >= 20, `${layoutId}: Need >=20 object-specific task_point, got ${meta.taskPoints.length}`);
+    assert.ok(
+      meta.taskPoints.every((t) => Boolean(t.taskId)),
+      `${layoutId}: Every task_point must carry task_id`,
+    );
+    assert.equal(
+      getZoneAtPoint(meta, meta.ritualAltar.x, meta.ritualAltar.y),
+      'cementerio',
+      `${layoutId}: ritual_altar must be inside cementerio`,
+    );
+
+    // Every night_spawn, plaza_gather, task_point, and ritual_altar must be walkable
+    for (const sp of meta.nightSpawns) {
+      assert.equal(isPointWalkable(meta, sp.x, sp.y, false, 9), true, `${layoutId}: Unwalkable night_spawn: ${sp.name}`);
+    }
+    for (const sp of meta.plazaGathers) {
+      assert.equal(isPointWalkable(meta, sp.x, sp.y, false, 9), true, `${layoutId}: Unwalkable plaza_gather: ${sp.name}`);
+    }
+    for (const sp of meta.taskPoints) {
+      assert.equal(isPointWalkable(meta, sp.x, sp.y, false, 9), true, `${layoutId}: Unwalkable task_point: ${sp.taskId}`);
+    }
+    assert.equal(
+      isPointWalkable(meta, meta.ritualAltar.x, meta.ritualAltar.y, false, 9),
+      true,
+      `${layoutId}: Unwalkable ritual_altar`,
+    );
+
+    // Comisaria exclusive access check
+    const comisaria = meta.zones.find((z) => z.zoneId === 'comisaria')!;
+    const insideX = comisaria.x + 96;
+    const insideY = comisaria.y + 160;
+    assert.equal(isPointWalkable(meta, insideX, insideY, true), true, `${layoutId}: Comisario must enter comisaria`);
+    assert.equal(isPointWalkable(meta, insideX, insideY, false), false, `${layoutId}: Non-Comisario blocked from comisaria`);
   }
 
-  const meta = extractMapMetadata(raw);
-  const foundZones = new Set(meta.zones.map((z) => z.zoneId));
-  for (const z of ZONE_IDS) {
-    assert.ok(foundZones.has(z), `Missing required zone_id: ${z}`);
-  }
-
-  assert.ok(meta.nightSpawns.length >= 15, `Need >=15 night_spawn, got ${meta.nightSpawns.length}`);
-  assert.equal(meta.plazaGathers.length, 15, `Need 15 plaza_gather, got ${meta.plazaGathers.length}`);
-  assert.ok(meta.taskPoints.length >= 8, `Need >=8 task_point, got ${meta.taskPoints.length}`);
-  assert.ok(
-    meta.taskPoints.every((t) => Boolean(t.taskId)),
-    'Every task_point must carry task_id',
-  );
-  assert.equal(
-    getZoneAtPoint(meta, meta.ritualAltar.x, meta.ritualAltar.y),
-    'cementerio',
-    'ritual_altar must be inside cementerio',
-  );
-
-  // Every night_spawn, plaza_gather, task_point, and ritual_altar must be walkable
-  for (const sp of meta.nightSpawns) {
-    assert.equal(isPointWalkable(meta, sp.x, sp.y, false, 9), true, `Unwalkable night_spawn: ${sp.name}`);
-  }
-  for (const sp of meta.plazaGathers) {
-    assert.equal(isPointWalkable(meta, sp.x, sp.y, false, 9), true, `Unwalkable plaza_gather: ${sp.name}`);
-  }
-  for (const sp of meta.taskPoints) {
-    assert.equal(isPointWalkable(meta, sp.x, sp.y, false, 9), true, `Unwalkable task_point: ${sp.taskId}`);
-  }
-  assert.equal(
-    isPointWalkable(meta, meta.ritualAltar.x, meta.ritualAltar.y, false, 9),
-    true,
-    'Unwalkable ritual_altar',
-  );
-
-  // Comisaria exclusive access check
-  const comisaria = meta.zones.find((z) => z.zoneId === 'comisaria')!;
-  const insideX = comisaria.x + 64;
-  const insideY = comisaria.y + 96;
-  assert.equal(isPointWalkable(meta, insideX, insideY, true), true, 'Comisario must be able to enter comisaria');
-  assert.equal(isPointWalkable(meta, insideX, insideY, false), false, 'Non-Comisario must be blocked from comisaria');
-
-  console.log('PASS [1/8]: SHARED_CONTRACT map layers, 10 zones, walkable spawns, and comisaria collision');
+  console.log('PASS [1/8]: All 3 Polus-style 72x54 maps verified (layers, 10 zones, walkable spawns, comisaria)');
 }
 
 function make11RoleSim(startFullMoon = false): {
@@ -108,20 +113,55 @@ function assertWolvesCuranderaAndPrimo(): void {
   const { sim, byRole, now } = make11RoleSim(false);
   const lobizon = byRole.lobizon;
   const alfa = byRole.lobizon_alfa;
+  const pombero = byRole.pombero;
   const curandera = byRole.curandera;
   const pueblerino = byRole.pueblerino;
   const primo = byRole.primo_juan;
 
-  // Place players close together on plaza road
+  const originalHumanSkin = sim.getSnapshotFor(lobizon).players.find((p) => p.id === lobizon)!.civilianSkin;
+
+  // 1. Wolf can transform from ANYWHERE (even far from any victim!)
+  teleport(sim, lobizon, 150, 150);
   teleport(sim, pueblerino, 600, 460);
+  sim.handleInput(lobizon, { type: 'WOLF_TRANSFORM' });
+  sim.step(50, (now.t += 50));
+  assert.equal(
+    sim.getSnapshotFor(lobizon).self.wolfTransformed,
+    true,
+    'Lobizon must be able to transform from anywhere without being near a victim',
+  );
+
+  // 2. Pombero transforms too, but MUST NOT leave footprints (vfx_huellas only for lobizon & lobizon_alfa!)
+  teleport(sim, pombero, 250, 150);
+  sim.handleInput(pombero, { type: 'WOLF_TRANSFORM' });
+  sim.step(50, (now.t += 50));
+  const pomberoFootprints = sim
+    .getSnapshotFor(pombero)
+    .vfx.filter((v) => v.key === 'vfx_huellas' && Math.hypot(v.x - 250, v.y - 150) < 20);
+  assert.equal(pomberoFootprints.length, 0, 'Pombero must NOT leave vfx_huellas');
+
+  // Place players close together; test 10s warmup blocks premature attack!
   teleport(sim, curandera, 620, 460);
   teleport(sim, lobizon, 610, 460);
   teleport(sim, alfa, 605, 460);
   teleport(sim, primo, 630, 460);
+  sim.handleInput(alfa, { type: 'WOLF_TRANSFORM' });
+
+  // Attempt attack before 10s warmup -> must be ignored!
+  sim.handleInput(lobizon, { type: 'WOLF_ATTACK', targetId: pueblerino });
+  sim.step(50, (now.t += 50));
+  assert.equal(
+    sim.getSnapshotFor(lobizon).self.wolfStrikeUsedTonight,
+    false,
+    'Lobizon must NOT be able to strike before 10s warmup finishes',
+  );
+
+  // Advance 10.1s past warmup
+  sim.step(10100, (now.t += 10100));
 
   // Curandera protects Pueblerino
   sim.handleInput(curandera, { type: 'CURANDERA_PROTECT', targetId: pueblerino });
-  // Lobizon attacks protected Pueblerino -> blocked, aura VFX spawned, attacker transforms for 8s
+  // Lobizon attacks protected Pueblerino -> blocked, aura VFX spawned, 1 strike consumed, stays transformed 5s more!
   sim.handleInput(lobizon, { type: 'WOLF_ATTACK', targetId: pueblerino });
   sim.step(50, (now.t += 50));
 
@@ -129,17 +169,25 @@ function assertWolvesCuranderaAndPrimo(): void {
   const victimView = wolfSnap.players.find((p) => p.id === pueblerino)!;
   const wolfView = wolfSnap.players.find((p) => p.id === lobizon)!;
   assert.equal(victimView.alive, true, 'Curandera yuyos must protect against Lobizon attack');
-  assert.equal(wolfView.isTransformedWolf, true, 'Lobizon must transform for 8s on strike');
+  assert.equal(wolfSnap.self.wolfStrikeUsedTonight, true, 'Lobizon strike is consumed (max 1 per night)');
+  assert.equal(wolfView.isTransformedWolf, true, 'Lobizon must remain transformed for 5s after striking');
   assert.ok(
     wolfSnap.vfx.some((v) => v.key === 'vfx_aura_curandera'),
     'Curandera save must emit vfx_aura_curandera',
   );
   assert.ok(
     wolfSnap.vfx.some((v) => v.key === 'vfx_huellas'),
-    'Lobizon attack must emit vfx_huellas',
+    'Lobizon must emit vfx_huellas',
   );
 
-  // Primo Juan immunity against Alfa (even 2-hit attack!)
+  // Advance 5.1s -> Lobizon reverts cleanly back to their EXACT SAME human skin!
+  sim.step(5100, (now.t += 5100));
+  const revertedView = sim.getSnapshotFor(lobizon).players.find((p) => p.id === lobizon)!;
+  assert.equal(revertedView.isTransformedWolf, false, 'Lobizon must revert to human skin 5s after striking');
+  assert.equal(revertedView.civilianSkin, originalHumanSkin, 'Human skin MUST stay identical for the same player');
+  assert.equal(revertedView.spriteKey, originalHumanSkin, 'Reverted sprite must match permanent human skin');
+
+  // Primo Juan immunity against Alfa (after Alfa's 10s warmup)
   sim.handleInput(alfa, { type: 'WOLF_ATTACK', targetId: primo });
   sim.step(50, (now.t += 50));
   assert.equal(
@@ -157,7 +205,7 @@ function assertWolvesCuranderaAndPrimo(): void {
     'Primo Juan melee attack must kill in 1 hit',
   );
 
-  console.log('PASS [2/6]: Lobizon transformation/footprints, Curandera save + VFX, Primo Juan immunity & 1-hit kill');
+  console.log('PASS [2/8]: Wolf transform anywhere (10s warmup/1 strike/5s revert), fixed human skin, Lobizon-only footprints, Curandera & Primo');
 }
 
 function assertAlfaFullMoonAndCoordinatedHits(): void {
@@ -168,11 +216,12 @@ function assertAlfaFullMoonAndCoordinatedHits(): void {
   const snapBefore = sim.getSnapshotFor(alfa);
   assert.equal(snapBefore.isFullMoon, true, 'Night 3 must be Full Moon');
   assert.equal(snapBefore.self.alfaFullMoonReady, true, 'Alfa must have Full Moon 1-hit kill ready');
-  // With 3 wolves (lobizon, alfa, pombero), threshold = ceil(3/2) = 2
   assert.equal(snapBefore.self.wolfHitsNeeded, 2, '3 wolves require Math.ceil(3/2)=2 coordinated hits');
 
   teleport(sim, alfa, 600, 460);
   teleport(sim, baqueano, 610, 460);
+  sim.handleInput(alfa, { type: 'WOLF_TRANSFORM' });
+  sim.step(10100, (now.t += 10100));
   sim.handleInput(alfa, { type: 'WOLF_ATTACK', targetId: baqueano, useFullMoonKill: true });
   sim.step(50, (now.t += 50));
 
@@ -182,7 +231,7 @@ function assertAlfaFullMoonAndCoordinatedHits(): void {
     'Alfa Full Moon power must kill solo in 1 strike',
   );
 
-  console.log('PASS [3/6]: Coordinated wolf hit threshold + Alfa Full Moon solo kill');
+  console.log('PASS [3/8]: Coordinated wolf hit threshold + Alfa Full Moon solo kill');
 }
 
 function assertUmbandaPersistenceCuraAndChainDeath(): void {
@@ -322,8 +371,22 @@ function assertComisarioPomberoBaqueanoIntendenteAndCuraDay(): void {
 function assertNocturnalErrands(): void {
   const { sim, byRole, now } = make11RoleSim(false);
   const pueblerino = byRole.pueblerino;
-  const task = sim.getSnapshotFor(pueblerino).self.nightTask;
+  const snap = sim.getSnapshotFor(pueblerino);
+  const task = snap.self.nightTask;
   assert.ok(task, 'Pueblo player must receive a nocturnal errand');
+
+  // Verify rule: ALWAYS 3 buildings excluded from tasks each night & NO Pueblo player assigned inside them!
+  assert.equal(snap.townTasks.excludedBuildings.length, 3, 'Must exclude exactly 3 buildings from tasks each night');
+  const excludedSet = new Set(snap.townTasks.excludedBuildings);
+  const puebloRoles: RoleId[] = ['pueblerino', 'comisario', 'curandera', 'baqueano', 'intendente', 'cura'];
+  for (const r of puebloRoles) {
+    const t = sim.getSnapshotFor(byRole[r]).self.nightTask;
+    assert.ok(t, `Pueblo role ${r} must have 1 task assigned`);
+    if (t.zoneId) {
+      assert.equal(excludedSet.has(t.zoneId), false, `Task in excluded building ${t.zoneId} must not be assigned`);
+    }
+  }
+  assert.equal(snap.townTasks.totalAssigned, 6, 'Task counter totalAssigned must match 6 alive Pueblo players');
 
   teleport(sim, pueblerino, task.x, task.y);
   sim.handleInput(pueblerino, { type: 'TASK_INTERACT', holding: true });
@@ -333,7 +396,14 @@ function assertNocturnalErrands(): void {
   assert.equal(after.self.nightTask?.completed, true, 'Holding near task_point must complete errand');
   assert.ok(after.townTasks.completed >= 1, 'Town completed errands counter must increment');
 
-  console.log('PASS [6/8]: Nocturnal errands (Anti-grupo 1.2)');
+  // Also verify permanent human skin does NOT change across DAWN
+  const skinBeforeDawn = after.players.find((p) => p.id === pueblerino)!.civilianSkin;
+  sim.handleInput('p1', { type: 'FORCE_NEXT_PHASE' }); // DAWN
+  sim.handleInput('p1', { type: 'FORCE_NEXT_PHASE' }); // DAY_MEETING
+  const skinAfterDawn = sim.getSnapshotFor(pueblerino).players.find((p) => p.id === pueblerino)!.civilianSkin;
+  assert.equal(skinAfterDawn, skinBeforeDawn, 'Human civilianSkin must remain identical after DAWN');
+
+  console.log('PASS [6/8]: 20 specific tasks, 3 excluded buildings rule, task counter, and permanent human skin across DAWN');
 }
 
 function assertBotCombatAndKills(): void {
