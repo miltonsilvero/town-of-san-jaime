@@ -63,4 +63,40 @@ for f in "$MAP_SRC_DIR"/*.aseprite; do
   aseprite -b "$f" --save-as "$MAP_OUT_DIR/$base.png"
 done
 
+mkdir -p "$MAP_OUT_DIR/sheets"
+for f in "$MAP_SRC_DIR/sheets"/*.aseprite; do
+  base="$(basename "$f" .aseprite)"
+  if [[ "$base" == _* ]]; then
+    continue
+  fi
+  echo "Exportando modular sheet $base..."
+  aseprite -b "$f" --save-as "$MAP_OUT_DIR/sheets/$base.png"
+done
+
+if [[ -f "$ROOT_DIR/art-source/scripts/build_map_san_jaime.py" ]]; then
+  echo "Ensamblando atlas maestro y mapa san_jaime.json..."
+  python3 "$ROOT_DIR/art-source/scripts/build_map_san_jaime.py"
+fi
+
+UI_SRC_DIR="$ROOT_DIR/art-source/ui"
+UI_OUT_DIR="$ROOT_DIR/public/assets/ui"
+mkdir -p "$UI_OUT_DIR"
+
+for f in "$UI_SRC_DIR/static"/*.aseprite; do
+  base="$(basename "$f" .aseprite)"
+  if [[ "$base" == _* ]]; then
+    continue
+  fi
+  echo "Exportando UI static $base..."
+  aseprite -b "$f" --save-as "$UI_OUT_DIR/$base.png"
+done
+
+for f in "$UI_SRC_DIR/sheets"/*.aseprite; do
+  base="$(basename "$f")"
+  if [[ "$base" == _* ]]; then
+    continue
+  fi
+  export_one "$f" "$UI_OUT_DIR"
+done
+
 echo "Exportacion completa."
