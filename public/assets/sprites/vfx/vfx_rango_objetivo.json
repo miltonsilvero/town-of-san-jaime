@@ -1,0 +1,51 @@
+{ "frames": [
+   {
+    "filename": "vfx_rango_objetivo 0.aseprite",
+    "frame": { "x": 0, "y": 11, "w": 24, "h": 11 },
+    "rotated": false,
+    "trimmed": true,
+    "spriteSourceSize": { "x": 4, "y": 17, "w": 24, "h": 11 },
+    "sourceSize": { "w": 32, "h": 32 },
+    "duration": 300
+   },
+   {
+    "filename": "vfx_rango_objetivo 1.aseprite",
+    "frame": { "x": 0, "y": 0, "w": 26, "h": 11 },
+    "rotated": false,
+    "trimmed": true,
+    "spriteSourceSize": { "x": 3, "y": 17, "w": 26, "h": 11 },
+    "sourceSize": { "w": 32, "h": 32 },
+    "duration": 300
+   },
+   {
+    "filename": "vfx_rango_objetivo 2.aseprite",
+    "frame": { "x": 24, "y": 11, "w": 24, "h": 11 },
+    "rotated": false,
+    "trimmed": true,
+    "spriteSourceSize": { "x": 4, "y": 17, "w": 24, "h": 11 },
+    "sourceSize": { "w": 32, "h": 32 },
+    "duration": 300
+   },
+   {
+    "filename": "vfx_rango_objetivo 3.aseprite",
+    "frame": { "x": 26, "y": 0, "w": 26, "h": 11 },
+    "rotated": false,
+    "trimmed": true,
+    "spriteSourceSize": { "x": 3, "y": 17, "w": 26, "h": 11 },
+    "sourceSize": { "w": 32, "h": 32 },
+    "duration": 300
+   }
+ ],
+ "meta": {
+  "app": "http://www.aseprite.org/",
+  "version": "1.3.18.7-dev",
+  "image": "vfx_rango_objetivo.png",
+  "format": "RGBA8888",
+  "size": { "w": 52, "h": 22 },
+  "scale": "1",
+  "frameTags": [
+   { "name": "hostile", "from": 0, "to": 1, "direction": "forward", "color": "#000000ff" },
+   { "name": "ally", "from": 2, "to": 3, "direction": "forward", "color": "#000000ff" }
+  ]
+ }
+}

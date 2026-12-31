@@ -1,0 +1,153 @@
+{ "frames": [
+   {
+    "filename": "char_curandera 0.aseprite",
+    "frame": { "x": 36, "y": 0, "w": 18, "h": 29 },
+    "rotated": false,
+    "trimmed": true,
+    "spriteSourceSize": { "x": 8, "y": 3, "w": 18, "h": 29 },
+    "sourceSize": { "w": 32, "h": 32 },
+    "duration": 350
+   },
+   {
+    "filename": "char_curandera 1.aseprite",
+    "frame": { "x": 72, "y": 29, "w": 18, "h": 28 },
+    "rotated": false,
+    "trimmed": true,
+    "spriteSourceSize": { "x": 8, "y": 4, "w": 18, "h": 28 },
+    "sourceSize": { "w": 32, "h": 32 },
+    "duration": 350
+   },
+   {
+    "filename": "char_curandera 2.aseprite",
+    "frame": { "x": 54, "y": 0, "w": 18, "h": 29 },
+    "rotated": false,
+    "trimmed": true,
+    "spriteSourceSize": { "x": 8, "y": 3, "w": 18, "h": 29 },
+    "sourceSize": { "w": 32, "h": 32 },
+    "duration": 140
+   },
+   {
+    "filename": "char_curandera 3.aseprite",
+    "frame": { "x": 0, "y": 0, "w": 18, "h": 30 },
+    "rotated": false,
+    "trimmed": true,
+    "spriteSourceSize": { "x": 8, "y": 2, "w": 18, "h": 30 },
+    "sourceSize": { "w": 32, "h": 32 },
+    "duration": 140
+   },
+   {
+    "filename": "char_curandera 4.aseprite",
+    "frame": { "x": 72, "y": 0, "w": 18, "h": 29 },
+    "rotated": false,
+    "trimmed": true,
+    "spriteSourceSize": { "x": 8, "y": 3, "w": 18, "h": 29 },
+    "sourceSize": { "w": 32, "h": 32 },
+    "duration": 140
+   },
+   {
+    "filename": "char_curandera 5.aseprite",
+    "frame": { "x": 0, "y": 0, "w": 18, "h": 30 },
+    "rotated": false,
+    "trimmed": true,
+    "spriteSourceSize": { "x": 8, "y": 2, "w": 18, "h": 30 },
+    "sourceSize": { "w": 32, "h": 32 },
+    "duration": 140
+   },
+   {
+    "filename": "char_curandera 6.aseprite",
+    "frame": { "x": 36, "y": 29, "w": 18, "h": 29 },
+    "rotated": false,
+    "trimmed": true,
+    "spriteSourceSize": { "x": 6, "y": 3, "w": 18, "h": 29 },
+    "sourceSize": { "w": 32, "h": 32 },
+    "duration": 140
+   },
+   {
+    "filename": "char_curandera 7.aseprite",
+    "frame": { "x": 18, "y": 0, "w": 18, "h": 30 },
+    "rotated": false,
+    "trimmed": true,
+    "spriteSourceSize": { "x": 6, "y": 2, "w": 18, "h": 30 },
+    "sourceSize": { "w": 32, "h": 32 },
+    "duration": 140
+   },
+   {
+    "filename": "char_curandera 8.aseprite",
+    "frame": { "x": 54, "y": 29, "w": 18, "h": 29 },
+    "rotated": false,
+    "trimmed": true,
+    "spriteSourceSize": { "x": 6, "y": 3, "w": 18, "h": 29 },
+    "sourceSize": { "w": 32, "h": 32 },
+    "duration": 140
+   },
+   {
+    "filename": "char_curandera 9.aseprite",
+    "frame": { "x": 18, "y": 0, "w": 18, "h": 30 },
+    "rotated": false,
+    "trimmed": true,
+    "spriteSourceSize": { "x": 6, "y": 2, "w": 18, "h": 30 },
+    "sourceSize": { "w": 32, "h": 32 },
+    "duration": 140
+   },
+   {
+    "filename": "char_curandera 10.aseprite",
+    "frame": { "x": 72, "y": 57, "w": 16, "h": 29 },
+    "rotated": false,
+    "trimmed": true,
+    "spriteSourceSize": { "x": 9, "y": 3, "w": 16, "h": 29 },
+    "sourceSize": { "w": 32, "h": 32 },
+    "duration": 140
+   },
+   {
+    "filename": "char_curandera 11.aseprite",
+    "frame": { "x": 0, "y": 30, "w": 16, "h": 30 },
+    "rotated": false,
+    "trimmed": true,
+    "spriteSourceSize": { "x": 9, "y": 2, "w": 16, "h": 30 },
+    "sourceSize": { "w": 32, "h": 32 },
+    "duration": 140
+   },
+   {
+    "filename": "char_curandera 12.aseprite",
+    "frame": { "x": 32, "y": 58, "w": 16, "h": 29 },
+    "rotated": false,
+    "trimmed": true,
+    "spriteSourceSize": { "x": 9, "y": 3, "w": 16, "h": 29 },
+    "sourceSize": { "w": 32, "h": 32 },
+    "duration": 140
+   },
+   {
+    "filename": "char_curandera 13.aseprite",
+    "frame": { "x": 16, "y": 30, "w": 16, "h": 30 },
+    "rotated": false,
+    "trimmed": true,
+    "spriteSourceSize": { "x": 9, "y": 2, "w": 16, "h": 30 },
+    "sourceSize": { "w": 32, "h": 32 },
+    "duration": 140
+   },
+   {
+    "filename": "char_curandera 14.aseprite",
+    "frame": { "x": 0, "y": 60, "w": 25, "h": 11 },
+    "rotated": false,
+    "trimmed": true,
+    "spriteSourceSize": { "x": 3, "y": 20, "w": 25, "h": 11 },
+    "sourceSize": { "w": 32, "h": 32 },
+    "duration": 1000
+   }
+ ],
+ "meta": {
+  "app": "http://www.aseprite.org/",
+  "version": "1.3.18.7-dev",
+  "image": "char_curandera.png",
+  "format": "RGBA8888",
+  "size": { "w": 90, "h": 87 },
+  "scale": "1",
+  "frameTags": [
+   { "name": "idle", "from": 0, "to": 1, "direction": "forward", "color": "#000000ff" },
+   { "name": "walk_down", "from": 2, "to": 5, "direction": "forward", "color": "#000000ff" },
+   { "name": "walk_up", "from": 6, "to": 9, "direction": "forward", "color": "#000000ff" },
+   { "name": "walk_side", "from": 10, "to": 13, "direction": "forward", "color": "#000000ff" },
+   { "name": "dead", "from": 14, "to": 14, "direction": "forward", "color": "#000000ff" }
+  ]
+ }
+}

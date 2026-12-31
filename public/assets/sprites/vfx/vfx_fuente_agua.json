@@ -1,0 +1,50 @@
+{ "frames": [
+   {
+    "filename": "vfx_fuente_agua 0.aseprite",
+    "frame": { "x": 0, "y": 42, "w": 36, "h": 38 },
+    "rotated": false,
+    "trimmed": true,
+    "spriteSourceSize": { "x": 14, "y": 13, "w": 36, "h": 38 },
+    "sourceSize": { "w": 64, "h": 64 },
+    "duration": 180
+   },
+   {
+    "filename": "vfx_fuente_agua 1.aseprite",
+    "frame": { "x": 0, "y": 0, "w": 42, "h": 42 },
+    "rotated": false,
+    "trimmed": true,
+    "spriteSourceSize": { "x": 11, "y": 11, "w": 42, "h": 42 },
+    "sourceSize": { "w": 64, "h": 64 },
+    "duration": 180
+   },
+   {
+    "filename": "vfx_fuente_agua 2.aseprite",
+    "frame": { "x": 36, "y": 42, "w": 36, "h": 38 },
+    "rotated": false,
+    "trimmed": true,
+    "spriteSourceSize": { "x": 14, "y": 13, "w": 36, "h": 38 },
+    "sourceSize": { "w": 64, "h": 64 },
+    "duration": 180
+   },
+   {
+    "filename": "vfx_fuente_agua 3.aseprite",
+    "frame": { "x": 42, "y": 0, "w": 42, "h": 42 },
+    "rotated": false,
+    "trimmed": true,
+    "spriteSourceSize": { "x": 11, "y": 11, "w": 42, "h": 42 },
+    "sourceSize": { "w": 64, "h": 64 },
+    "duration": 180
+   }
+ ],
+ "meta": {
+  "app": "http://www.aseprite.org/",
+  "version": "1.3.18.7-dev",
+  "image": "vfx_fuente_agua.png",
+  "format": "RGBA8888",
+  "size": { "w": 84, "h": 80 },
+  "scale": "1",
+  "frameTags": [
+   { "name": "flow", "from": 0, "to": 3, "direction": "forward", "color": "#000000ff" }
+  ]
+ }
+}

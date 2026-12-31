@@ -1,0 +1,50 @@
+{ "frames": [
+   {
+    "filename": "vfx_bichos_luz 0.aseprite",
+    "frame": { "x": 0, "y": 0, "w": 23, "h": 13 },
+    "rotated": false,
+    "trimmed": true,
+    "spriteSourceSize": { "x": 4, "y": 10, "w": 23, "h": 13 },
+    "sourceSize": { "w": 32, "h": 32 },
+    "duration": 160
+   },
+   {
+    "filename": "vfx_bichos_luz 1.aseprite",
+    "frame": { "x": 0, "y": 13, "w": 14, "h": 15 },
+    "rotated": false,
+    "trimmed": true,
+    "spriteSourceSize": { "x": 10, "y": 7, "w": 14, "h": 15 },
+    "sourceSize": { "w": 32, "h": 32 },
+    "duration": 160
+   },
+   {
+    "filename": "vfx_bichos_luz 2.aseprite",
+    "frame": { "x": 23, "y": 0, "w": 23, "h": 13 },
+    "rotated": false,
+    "trimmed": true,
+    "spriteSourceSize": { "x": 5, "y": 7, "w": 23, "h": 13 },
+    "sourceSize": { "w": 32, "h": 32 },
+    "duration": 160
+   },
+   {
+    "filename": "vfx_bichos_luz 3.aseprite",
+    "frame": { "x": 14, "y": 13, "w": 14, "h": 15 },
+    "rotated": false,
+    "trimmed": true,
+    "spriteSourceSize": { "x": 9, "y": 9, "w": 14, "h": 15 },
+    "sourceSize": { "w": 32, "h": 32 },
+    "duration": 160
+   }
+ ],
+ "meta": {
+  "app": "http://www.aseprite.org/",
+  "version": "1.3.18.7-dev",
+  "image": "vfx_bichos_luz.png",
+  "format": "RGBA8888",
+  "size": { "w": 46, "h": 28 },
+  "scale": "1",
+  "frameTags": [
+   { "name": "swarm", "from": 0, "to": 3, "direction": "forward", "color": "#000000ff" }
+  ]
+ }
+}

@@ -1,0 +1,50 @@
+{ "frames": [
+   {
+    "filename": "vfx_escaneo_baqueano 0.aseprite",
+    "frame": { "x": 0, "y": 0, "w": 26, "h": 26 },
+    "rotated": false,
+    "trimmed": true,
+    "spriteSourceSize": { "x": 3, "y": 3, "w": 26, "h": 26 },
+    "sourceSize": { "w": 32, "h": 32 },
+    "duration": 180
+   },
+   {
+    "filename": "vfx_escaneo_baqueano 1.aseprite",
+    "frame": { "x": 26, "y": 0, "w": 24, "h": 24 },
+    "rotated": false,
+    "trimmed": true,
+    "spriteSourceSize": { "x": 4, "y": 4, "w": 24, "h": 24 },
+    "sourceSize": { "w": 32, "h": 32 },
+    "duration": 180
+   },
+   {
+    "filename": "vfx_escaneo_baqueano 2.aseprite",
+    "frame": { "x": 0, "y": 26, "w": 22, "h": 22 },
+    "rotated": false,
+    "trimmed": true,
+    "spriteSourceSize": { "x": 5, "y": 5, "w": 22, "h": 22 },
+    "sourceSize": { "w": 32, "h": 32 },
+    "duration": 180
+   },
+   {
+    "filename": "vfx_escaneo_baqueano 3.aseprite",
+    "frame": { "x": 26, "y": 24, "w": 24, "h": 24 },
+    "rotated": false,
+    "trimmed": true,
+    "spriteSourceSize": { "x": 4, "y": 4, "w": 24, "h": 24 },
+    "sourceSize": { "w": 32, "h": 32 },
+    "duration": 180
+   }
+ ],
+ "meta": {
+  "app": "http://www.aseprite.org/",
+  "version": "1.3.18.7-dev",
+  "image": "vfx_escaneo_baqueano.png",
+  "format": "RGBA8888",
+  "size": { "w": 50, "h": 48 },
+  "scale": "1",
+  "frameTags": [
+   { "name": "track", "from": 0, "to": 3, "direction": "forward", "color": "#000000ff" }
+  ]
+ }
+}

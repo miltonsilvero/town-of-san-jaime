@@ -1,0 +1,50 @@
+{ "frames": [
+   {
+    "filename": "vfx_niebla_cementerio 0.aseprite",
+    "frame": { "x": 57, "y": 18, "w": 56, "h": 18 },
+    "rotated": false,
+    "trimmed": true,
+    "spriteSourceSize": { "x": 2, "y": 9, "w": 56, "h": 18 },
+    "sourceSize": { "w": 64, "h": 32 },
+    "duration": 340
+   },
+   {
+    "filename": "vfx_niebla_cementerio 1.aseprite",
+    "frame": { "x": 0, "y": 0, "w": 59, "h": 18 },
+    "rotated": false,
+    "trimmed": true,
+    "spriteSourceSize": { "x": 2, "y": 8, "w": 59, "h": 18 },
+    "sourceSize": { "w": 64, "h": 32 },
+    "duration": 340
+   },
+   {
+    "filename": "vfx_niebla_cementerio 2.aseprite",
+    "frame": { "x": 0, "y": 18, "w": 57, "h": 18 },
+    "rotated": false,
+    "trimmed": true,
+    "spriteSourceSize": { "x": 5, "y": 9, "w": 57, "h": 18 },
+    "sourceSize": { "w": 64, "h": 32 },
+    "duration": 340
+   },
+   {
+    "filename": "vfx_niebla_cementerio 3.aseprite",
+    "frame": { "x": 59, "y": 0, "w": 59, "h": 18 },
+    "rotated": false,
+    "trimmed": true,
+    "spriteSourceSize": { "x": 2, "y": 10, "w": 59, "h": 18 },
+    "sourceSize": { "w": 64, "h": 32 },
+    "duration": 340
+   }
+ ],
+ "meta": {
+  "app": "http://www.aseprite.org/",
+  "version": "1.3.18.7-dev",
+  "image": "vfx_niebla_cementerio.png",
+  "format": "RGBA8888",
+  "size": { "w": 118, "h": 36 },
+  "scale": "1",
+  "frameTags": [
+   { "name": "drift", "from": 0, "to": 3, "direction": "forward", "color": "#000000ff" }
+  ]
+ }
+}

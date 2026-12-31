@@ -1,0 +1,59 @@
+{ "frames": [
+   {
+    "filename": "vfx_cadena_umbanda 0.aseprite",
+    "frame": { "x": 0, "y": 26, "w": 20, "h": 14 },
+    "rotated": false,
+    "trimmed": true,
+    "spriteSourceSize": { "x": 5, "y": 9, "w": 20, "h": 14 },
+    "sourceSize": { "w": 32, "h": 32 },
+    "duration": 100
+   },
+   {
+    "filename": "vfx_cadena_umbanda 1.aseprite",
+    "frame": { "x": 52, "y": 24, "w": 26, "h": 16 },
+    "rotated": false,
+    "trimmed": true,
+    "spriteSourceSize": { "x": 3, "y": 8, "w": 26, "h": 16 },
+    "sourceSize": { "w": 32, "h": 32 },
+    "duration": 100
+   },
+   {
+    "filename": "vfx_cadena_umbanda 2.aseprite",
+    "frame": { "x": 0, "y": 0, "w": 26, "h": 26 },
+    "rotated": false,
+    "trimmed": true,
+    "spriteSourceSize": { "x": 3, "y": 3, "w": 26, "h": 26 },
+    "sourceSize": { "w": 32, "h": 32 },
+    "duration": 100
+   },
+   {
+    "filename": "vfx_cadena_umbanda 3.aseprite",
+    "frame": { "x": 26, "y": 0, "w": 26, "h": 26 },
+    "rotated": false,
+    "trimmed": true,
+    "spriteSourceSize": { "x": 3, "y": 3, "w": 26, "h": 26 },
+    "sourceSize": { "w": 32, "h": 32 },
+    "duration": 100
+   },
+   {
+    "filename": "vfx_cadena_umbanda 4.aseprite",
+    "frame": { "x": 52, "y": 0, "w": 22, "h": 24 },
+    "rotated": false,
+    "trimmed": true,
+    "spriteSourceSize": { "x": 5, "y": 4, "w": 22, "h": 24 },
+    "sourceSize": { "w": 32, "h": 32 },
+    "duration": 100
+   }
+ ],
+ "meta": {
+  "app": "http://www.aseprite.org/",
+  "version": "1.3.18.7-dev",
+  "image": "vfx_cadena_umbanda.png",
+  "format": "RGBA8888",
+  "size": { "w": 78, "h": 40 },
+  "scale": "1",
+  "frameTags": [
+   { "name": "break", "from": 0, "to": 4, "direction": "forward", "color": "#000000ff" }
+  ]
+ }
+}

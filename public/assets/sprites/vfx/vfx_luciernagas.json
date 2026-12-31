@@ -1,0 +1,50 @@
+{ "frames": [
+   {
+    "filename": "vfx_luciernagas 0.aseprite",
+    "frame": { "x": 0, "y": 20, "w": 18, "h": 17 },
+    "rotated": false,
+    "trimmed": true,
+    "spriteSourceSize": { "x": 8, "y": 9, "w": 18, "h": 17 },
+    "sourceSize": { "w": 32, "h": 32 },
+    "duration": 260
+   },
+   {
+    "filename": "vfx_luciernagas 1.aseprite",
+    "frame": { "x": 22, "y": 18, "w": 18, "h": 18 },
+    "rotated": false,
+    "trimmed": true,
+    "spriteSourceSize": { "x": 8, "y": 8, "w": 18, "h": 18 },
+    "sourceSize": { "w": 32, "h": 32 },
+    "duration": 260
+   },
+   {
+    "filename": "vfx_luciernagas 2.aseprite",
+    "frame": { "x": 0, "y": 0, "w": 22, "h": 20 },
+    "rotated": false,
+    "trimmed": true,
+    "spriteSourceSize": { "x": 6, "y": 6, "w": 22, "h": 20 },
+    "sourceSize": { "w": 32, "h": 32 },
+    "duration": 260
+   },
+   {
+    "filename": "vfx_luciernagas 3.aseprite",
+    "frame": { "x": 22, "y": 0, "w": 22, "h": 18 },
+    "rotated": false,
+    "trimmed": true,
+    "spriteSourceSize": { "x": 6, "y": 8, "w": 22, "h": 18 },
+    "sourceSize": { "w": 32, "h": 32 },
+    "duration": 260
+   }
+ ],
+ "meta": {
+  "app": "http://www.aseprite.org/",
+  "version": "1.3.18.7-dev",
+  "image": "vfx_luciernagas.png",
+  "format": "RGBA8888",
+  "size": { "w": 44, "h": 37 },
+  "scale": "1",
+  "frameTags": [
+   { "name": "float", "from": 0, "to": 3, "direction": "forward", "color": "#000000ff" }
+  ]
+ }
+}
