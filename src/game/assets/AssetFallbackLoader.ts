@@ -3,6 +3,7 @@ import {
   ALL_CHAR_SPRITE_KEYS,
   ASSET_PATHS,
   CORE_VFX_SPRITE_KEYS,
+  MAP_LAYOUT_IDS,
   TILE_SIZE,
   VFX_SPRITE_KEYS,
   type CharAnimTag,
@@ -106,6 +107,9 @@ export class AssetFallbackLoader {
     }
 
     scene.load.tilemapTiledJSON('san_jaime_map', ASSET_PATHS.mapJson);
+    for (const lid of MAP_LAYOUT_IDS) {
+      scene.load.tilemapTiledJSON(`san_jaime_map_${lid}`, ASSET_PATHS.mapLayoutJson(lid));
+    }
     scene.load.image('tileset_san_jaime', ASSET_PATHS.tilesetImage);
     scene.load.image('light_brush', '/assets/sprites/vfx/vfx_mascara_luz.png');
   }
@@ -137,14 +141,26 @@ export class AssetFallbackLoader {
       this.generateFallbackTileset(scene);
     }
 
-    // 4. Tiled map
+    // 4. Tiled maps (register fallback for all 3 Polus-style dispositions when PC 2 JSON isn't present yet)
     let usingFallbackMap = false;
-    if (this.failedKeys.has('san_jaime_map') || !scene.cache.tilemap.exists('san_jaime_map')) {
+    const hasGenericCustom = !this.failedKeys.has('san_jaime_map') && scene.cache.tilemap.exists('san_jaime_map');
+    if (!hasGenericCustom) {
       usingFallbackMap = true;
       scene.cache.tilemap.add('san_jaime_map', {
         format: Phaser.Tilemaps.Formats.TILED_JSON,
-        data: getFallbackTiledMap(),
+        data: getFallbackTiledMap('san_jaime_clasico'),
       });
+    }
+    for (const lid of MAP_LAYOUT_IDS) {
+      const cacheKey = `san_jaime_map_${lid}`;
+      if (this.failedKeys.has(cacheKey) || !scene.cache.tilemap.exists(cacheKey)) {
+        scene.cache.tilemap.add(cacheKey, {
+          format: Phaser.Tilemaps.Formats.TILED_JSON,
+          data: hasGenericCustom
+            ? scene.cache.tilemap.get('san_jaime_map').data
+            : getFallbackTiledMap(lid),
+        });
+      }
     }
 
     // 5. Soft light radial brush for night RenderTexture mask (uses vfx_mascara_luz.png from PC 2 if present)
@@ -162,7 +178,21 @@ export class AssetFallbackLoader {
   private registerAsepriteAnimsSafe(scene: Phaser.Scene, key: string): void {
     const json = scene.cache.json.get(key) as AsepriteJsonData | undefined;
     const texture = scene.textures.get(key);
-    const frameNames = texture.getFrameNames();
+    const frameNames = texture.getFrameNames().filter((n) => n !== '__BASE');
+    const oneShotTags = new Set([
+      'dead',
+      'splash',
+      'step',
+      'slash',
+      'burst',
+      'morph',
+      'stab',
+      'pray',
+      'break',
+      'reveal',
+      'puff',
+      'task_done',
+    ]);
 
     if (json?.meta?.frameTags && json.meta.frameTags.length > 0 && frameNames.length > 0) {
       for (const tag of json.meta.frameTags) {
@@ -171,11 +201,19 @@ export class AssetFallbackLoader {
 
         const frames: Phaser.Types.Animations.AnimationFrame[] = [];
         for (let i = tag.from; i <= tag.to; i++) {
-          const frameName = json.frames?.[i]?.filename ?? frameNames[i];
-          if (frameName && texture.has(frameName)) {
+          // Phaser's this.load.aseprite() indexes json-array frames by String(i) ("0", "1", ...)
+          const idxKey = String(i);
+          const fnKey = json.frames?.[i]?.filename;
+          const resolvedFrame = texture.has(idxKey)
+            ? idxKey
+            : fnKey && texture.has(fnKey)
+              ? fnKey
+              : frameNames[i];
+
+          if (resolvedFrame && texture.has(resolvedFrame)) {
             frames.push({
               key,
-              frame: frameName,
+              frame: resolvedFrame,
               duration: json.frames?.[i]?.duration ?? 150,
             });
           }
@@ -184,7 +222,7 @@ export class AssetFallbackLoader {
           scene.anims.create({
             key: animKey,
             frames,
-            repeat: tag.name === 'dead' || tag.name === 'splash' || tag.name === 'step' ? 0 : -1,
+            repeat: oneShotTags.has(tag.name) ? 0 : -1,
           });
         }
       }

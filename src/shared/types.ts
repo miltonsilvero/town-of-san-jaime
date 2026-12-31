@@ -1,4 +1,4 @@
-import type { CharSpriteKey, CivilianSpriteKey, VfxSpriteKey, ZoneId } from './contract.ts';
+import type { CharSpriteKey, CivilianSpriteKey, MapLayoutId, VfxSpriteKey, ZoneId } from './contract.ts';
 
 export type GamePhase = 'LOBBY' | 'DUSK' | 'NIGHT' | 'DAWN' | 'DAY_MEETING' | 'GAME_OVER';
 export type GameMode = 'CLASSIC' | 'PRESENCIAL';
@@ -37,6 +37,8 @@ export interface RoomSettings {
   /** Controls whether bots play realistically, ignore the Host while fighting each other, or stand still. */
   botsActive: boolean;
   botBehavior: BotBehaviorMode;
+  /** Map layout selection: 'RANDOM' picks 1 of the 3 dispositions automatically on match start. */
+  mapLayout: MapLayoutId | 'RANDOM';
 }
 
 export interface ChatMessage {
@@ -84,6 +86,8 @@ export interface TaskAssignment {
   progressMs: number;
   durationMs: number;
   completed: boolean;
+  /** True while the player is actively holding interaction on this task (drives map sprite animation). */
+  working?: boolean;
 }
 
 export interface NightCasualty {
@@ -152,6 +156,11 @@ export interface SelfPrivateState {
   visionRadius: number;
   abilityCooldownUntil: number;
   wolfHitsNeeded: number;
+  /** Wolf voluntary transformation state: can transform anywhere -> 10s warmup -> 1 strike/night -> 5s post-strike. */
+  wolfTransformed: boolean;
+  wolfCanAttackAt: number;
+  wolfRevertAt: number;
+  wolfStrikeUsedTonight: boolean;
   alfaFullMoonReady: boolean;
   pomberoWhistleTargetId: string | null;
   pomberoCanWhistle: boolean;
@@ -184,6 +193,7 @@ export interface GameStateSnapshot {
   tick: number;
   serverTime: number;
   roomCode: string;
+  mapLayoutId: MapLayoutId;
   phase: GamePhase;
   phaseEndsAt: number;
   nightNumber: number;
@@ -203,8 +213,10 @@ export interface GameStateSnapshot {
   };
   townTasks: {
     completed: number;
+    totalAssigned: number;
     quota: number;
     penaltyActive: boolean;
+    excludedBuildings: ZoneId[];
   };
   nightSummary: {
     casualties: NightCasualty[];
@@ -232,6 +244,7 @@ export type ClientInput =
   | { type: 'CHAT'; channel: 'DAY' | 'WOLF' | 'JAIL' | 'GHOST'; text: string }
   | { type: 'VOTE'; targetId: string | 'SKIP' }
   | { type: 'TASK_INTERACT'; holding: boolean }
+  | { type: 'WOLF_TRANSFORM' }
   | { type: 'WOLF_ATTACK'; targetId?: string; useFullMoonKill?: boolean }
   | { type: 'POMBERO_WHISTLE'; targetId: string }
   | { type: 'COMISARIO_JAIL'; targetId: string }
@@ -247,6 +260,7 @@ export type ClientInput =
   // Host-only Sandbox Testing Commands (ignored unless settings.sandboxMode === true)
   | { type: 'SANDBOX_SET_ROLE'; targetId: string; role: RoleId }
   | { type: 'SANDBOX_TELEPORT_ZONE'; targetId: string; zoneId: ZoneId | 'ritual_altar' }
+  | { type: 'SANDBOX_SWITCH_MAP'; layoutId: MapLayoutId }
   | { type: 'SANDBOX_BRING_PLAYER'; targetId: string }
   | { type: 'SANDBOX_TOGGLE_ALIVE'; targetId: string }
   | { type: 'SANDBOX_REVIVE_ALL' }

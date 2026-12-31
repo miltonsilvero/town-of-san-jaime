@@ -5,6 +5,8 @@ import {
   ZONE_LABELS,
   type CharAnimTag,
   type CharSpriteKey,
+  type MapLayoutId,
+  type VfxSpriteKey,
   type ZoneId,
 } from '../../shared/contract.ts';
 import {
@@ -29,8 +31,36 @@ export interface SpectatorConfig {
   targetId: string | null;
 }
 
+function resolveTaskPropKey(taskId: string): VfxSpriteKey | null {
+  if (taskId.includes('cirios')) return 'prop_task_cirios';
+  if (taskId.includes('campana')) return 'prop_task_campana';
+  if (taskId.includes('confesionario')) return 'prop_task_confesionario';
+  if (taskId.includes('actas')) return 'prop_task_actas';
+  if (taskId.includes('archivero')) return 'prop_task_archivero';
+  if (taskId.includes('bandera')) return 'prop_task_bandera';
+  if (taskId.includes('barriles')) return 'prop_task_barriles';
+  if (taskId.includes('cafetera')) return 'prop_task_cafetera';
+  if (taskId.includes('truco')) return 'prop_task_truco';
+  if (taskId.includes('postigos')) return 'prop_task_postigos';
+  if (taskId.includes('pava')) return 'prop_task_pava';
+  if (taskId.includes('farol')) return 'prop_task_farol';
+  if (taskId.includes('biblioteca')) return 'prop_task_biblioteca';
+  if (taskId.includes('lena')) return 'prop_task_lena';
+  if (taskId.includes('alacena')) return 'prop_task_alacena';
+  if (taskId.includes('pelotas') || taskId.includes('rugby')) return 'prop_task_rugby';
+  if (taskId.includes('marcador')) return 'prop_task_marcador';
+  if (taskId.includes('fuente')) return 'prop_task_fuente';
+  if (taskId.includes('flores')) return 'prop_task_flores';
+  if (taskId.includes('bomba')) return 'prop_task_bomba';
+  return null;
+}
+
 export class SanJaimeScene extends Phaser.Scene {
   private loader = new AssetFallbackLoader();
+  private currentLayoutId: MapLayoutId | null = null;
+  private activeTilemap: Phaser.Tilemaps.Tilemap | null = null;
+  private worldDecorObjects: Phaser.GameObjects.GameObject[] = [];
+
   private mapMeta: MapMetadata | null = null;
   private techosLayer: Phaser.Tilemaps.TilemapLayer | null = null;
   private lightOverlay: Phaser.GameObjects.RenderTexture | null = null;
@@ -40,8 +70,12 @@ export class SanJaimeScene extends Phaser.Scene {
   private ritualSprite: Phaser.GameObjects.Sprite | null = null;
   private taskBeacon: Phaser.GameObjects.Arc | null = null;
   private taskBeaconSprite: Phaser.GameObjects.Sprite | null = null;
+  private taskPropSprite: Phaser.GameObjects.Sprite | null = null;
+  private taskPropKey: string | null = null;
+  private taskProgressGfx: Phaser.GameObjects.Graphics | null = null;
   private taskLabel: Phaser.GameObjects.Text | null = null;
   private targetRing: Phaser.GameObjects.Arc | null = null;
+  private targetRingSprite: Phaser.GameObjects.Sprite | null = null;
   private phaseWash: Phaser.GameObjects.Rectangle | null = null;
   private ambientGraphics: Phaser.GameObjects.Graphics | null = null;
   private lampPositions: Array<{ x: number; y: number }> = [];
@@ -57,7 +91,7 @@ export class SanJaimeScene extends Phaser.Scene {
   private lastIndoorZone: ZoneId | null = null;
 
   private spectator: SpectatorConfig = { mode: 'follow', targetId: null };
-  private freeCamPos = { x: 896, y: 672 };
+  private freeCamPos = { x: 1152, y: 864 };
   private debugDisableFog = false;
 
   private cursors: Phaser.Types.Input.Keyboard.CursorKeys | null = null;
@@ -71,6 +105,7 @@ export class SanJaimeScene extends Phaser.Scene {
   private virtualMove = { dx: 0, dy: 0 };
   private lastSentMove = { dx: 0, dy: 0 };
   private onMoveInput: ((dx: number, dy: number) => void) | null = null;
+  private onUmbandaGraveClick: (() => void) | null = null;
   private blurHandler: (() => void) | null = null;
 
   constructor() {
@@ -79,6 +114,10 @@ export class SanJaimeScene extends Phaser.Scene {
 
   setMoveCallback(cb: (dx: number, dy: number) => void): void {
     this.onMoveInput = cb;
+  }
+
+  setUmbandaGraveClickCallback(cb: () => void): void {
+    this.onUmbandaGraveClick = cb;
   }
 
   setVirtualJoystick(dx: number, dy: number): void {
@@ -90,7 +129,6 @@ export class SanJaimeScene extends Phaser.Scene {
     const prevMode = this.spectator.mode;
     this.spectator = config;
     if (config.mode === 'free' && prevMode !== 'free') {
-      // Seed free ghost camera at current camera midpoint
       const cam = this.cameras?.main;
       if (cam) {
         this.freeCamPos.x = cam.scrollX + cam.width * 0.5;
@@ -106,7 +144,6 @@ export class SanJaimeScene extends Phaser.Scene {
   applyGameState(state: GameStateSnapshot): void {
     if (this.lastPhase !== state.phase) {
       this.lastPhase = state.phase;
-      // Force re-emission of currently held keys on phase transitions (e.g. DUSK -> NIGHT)
       this.lastSentMove = { dx: 999, dy: 999 };
     }
     this.latestState = state;
@@ -119,63 +156,7 @@ export class SanJaimeScene extends Phaser.Scene {
   create(): void {
     this.loader.ensureFallbacksAndAnimations(this);
 
-    const tilemap = this.make.tilemap({ key: 'san_jaime_map' });
-    const tilesetName = tilemap.tilesets[0]?.name ?? 'tileset_san_jaime';
-    const tileset = tilemap.addTilesetImage(tilesetName, 'tileset_san_jaime');
-
-    const rawMapData = this.cache.tilemap.get('san_jaime_map')?.data as TiledMapJson | undefined;
-    if (rawMapData) {
-      this.mapMeta = extractMapMetadata(rawMapData);
-    }
-
-    if (tileset) {
-      tilemap.createLayer(MAP_LAYERS.SUELO, tileset, 0, 0)?.setDepth(0);
-      tilemap.createLayer(MAP_LAYERS.OBJETOS_BAJOS, tileset, 0, 0)?.setDepth(1);
-      tilemap.createLayer(MAP_LAYERS.COLISIONES, tileset, 0, 0)?.setDepth(2);
-      const highLayer = tilemap.createLayer(MAP_LAYERS.OBJETOS_ALTOS, tileset, 0, 0)?.setDepth(10);
-      this.techosLayer = tilemap.createLayer(MAP_LAYERS.TECHOS, tileset, 0, 0)?.setDepth(12) ?? null;
-
-      // Collect street & doorway lamp positions for warm night lighting and orbiting lamp bugs
-      this.lampPositions = [];
-      highLayer?.forEachTile((tile) => {
-        if (tile.index <= 0) return;
-        const props = tile.properties as { is_lamp?: boolean } | undefined;
-        if (tile.index === FALLBACK_TILES.LAMP_TOP || props?.is_lamp === true) {
-          this.lampPositions.push({
-            x: tile.getCenterX(),
-            y: tile.getCenterY() - 4,
-          });
-        }
-      });
-    }
-
-    if (this.mapMeta) {
-      for (const z of this.mapMeta.zones) {
-        this.add
-          .text(z.x + z.width / 2, z.y + 10, ZONE_LABELS[z.zoneId], {
-            fontFamily: 'Georgia, serif',
-            fontSize: '11px',
-            color: '#f5ebd6',
-            stroke: '#1a1512',
-            strokeThickness: 3,
-          })
-          .setOrigin(0.5, 0)
-          .setDepth(13)
-          .setAlpha(0.75);
-      }
-
-      const altar = this.mapMeta.ritualAltar;
-      this.ritualSprite = this.add
-        .sprite(altar.x, altar.y, 'vfx_ritual_umbanda')
-        .setDepth(3);
-      this.playSafeAnim(this.ritualSprite, 'vfx_ritual_umbanda:ritual_idle');
-
-      // Auto-detect doorway openings on building & cemetery perimeters and highlight them clearly!
-      this.renderDoorwayMarkers(this.mapMeta);
-      this.setupAmbientEffects(this.mapMeta);
-    }
-
-    // Pueblo night errand marker (uses PC 2's vfx_recado_punto automatically if exported)
+    // Persistent task markers & progress ring graphics
     this.taskBeacon = this.add
       .circle(0, 0, 14, 0xf2c14e, 0.28)
       .setStrokeStyle(2, 0xf2c14e, 0.9)
@@ -186,6 +167,8 @@ export class SanJaimeScene extends Phaser.Scene {
       this.taskBeaconSprite = this.add.sprite(0, 0, 'vfx_recado_punto').setDepth(4).setVisible(false);
       this.playSafeAnim(this.taskBeaconSprite, 'vfx_recado_punto:beacon');
     }
+
+    this.taskProgressGfx = this.add.graphics().setDepth(14);
 
     this.taskLabel = this.add
       .text(0, 0, 'RECADO', {
@@ -206,26 +189,26 @@ export class SanJaimeScene extends Phaser.Scene {
       .setDepth(4)
       .setVisible(false);
 
-    // Generously padded camera bounds so the character stays DEAD CENTER even near map edges!
-    const worldW = tilemap.widthInPixels;
-    const worldH = tilemap.heightInPixels;
-    this.cameras.main.setBounds(-600, -600, worldW + 1200, worldH + 1200);
-    this.cameras.main.setZoom(this.computeZoom());
-    this.cameras.main.centerOn(worldW / 2, worldH / 2);
-    this.freeCamPos = { x: worldW / 2, y: worldH / 2 };
+    if (this.textures.exists('vfx_rango_objetivo')) {
+      this.targetRingSprite = this.add.sprite(0, 0, 'vfx_rango_objetivo').setDepth(4).setVisible(false);
+    }
 
-    // Ambient engine-level particle specks (lamp bugs, fireflies, full-moon dust, daytime petals)
+    // Ambient engine-level particle specks
     this.ambientGraphics = this.add.graphics().setDepth(18);
 
-    // Phase atmospheric color wash (sunset DUSK / golden DAWN)
+    // Phase atmospheric color wash
     this.phaseWash = this.add
       .rectangle(0, 0, Math.max(1, this.scale.width) * 2, Math.max(1, this.scale.height) * 2, 0x000000, 0)
       .setOrigin(0.5, 0.5)
       .setScrollFactor(0)
       .setDepth(19);
 
-    // Reusable soft radial brush + world-space RenderTexture for 100% zoom-accurate lighting
+    // World-space lighting RenderTexture + reusable brush
     this.lightBrush = this.make.image({ key: 'light_brush', add: false }).setOrigin(0.5, 0.5);
+
+    // Build initial map layout (switches dynamically whenever state.mapLayoutId changes!)
+    const initialLayout: MapLayoutId = this.latestState?.mapLayoutId ?? 'san_jaime_clasico';
+    this.buildWorldForLayout(initialLayout);
     this.ensureLightOverlaySize();
 
     if (this.input.keyboard) {
@@ -238,7 +221,6 @@ export class SanJaimeScene extends Phaser.Scene {
       };
     }
 
-    // Clear stuck movement when window loses focus
     this.blurHandler = () => {
       this.virtualMove = { dx: 0, dy: 0 };
       this.lastSentMove = { dx: 0, dy: 0 };
@@ -255,6 +237,190 @@ export class SanJaimeScene extends Phaser.Scene {
     });
   }
 
+  private clearWorld(): void {
+    for (const obj of this.worldDecorObjects) {
+      obj.destroy();
+    }
+    this.worldDecorObjects = [];
+    this.nightAmbientSprites = [];
+    this.dayAmbientSprites = [];
+    this.fullMoonSprites = [];
+    this.lampPositions = [];
+    this.fireflyAnchors = [];
+    this.ritualSprite = null;
+    this.techosLayer = null;
+    this.lastIndoorZone = null;
+
+    if (this.activeTilemap) {
+      this.activeTilemap.destroy();
+      this.activeTilemap = null;
+    }
+  }
+
+  private trackDecor<T extends Phaser.GameObjects.GameObject>(obj: T): T {
+    this.worldDecorObjects.push(obj);
+    return obj;
+  }
+
+  private buildWorldForLayout(layoutId: MapLayoutId): void {
+    this.clearWorld();
+    this.currentLayoutId = layoutId;
+
+    const mapKey = this.cache.tilemap.exists(`san_jaime_map_${layoutId}`)
+      ? `san_jaime_map_${layoutId}`
+      : 'san_jaime_map';
+
+    const tilemap = this.make.tilemap({ key: mapKey });
+    this.activeTilemap = tilemap;
+    const tilesetName = tilemap.tilesets[0]?.name ?? 'tileset_san_jaime';
+    const tileset = tilemap.addTilesetImage(tilesetName, 'tileset_san_jaime');
+
+    const rawMapData = this.cache.tilemap.get(mapKey)?.data as TiledMapJson | undefined;
+    if (rawMapData) {
+      this.mapMeta = extractMapMetadata(rawMapData);
+    }
+
+    if (tileset) {
+      tilemap.createLayer(MAP_LAYERS.SUELO, tileset, 0, 0)?.setDepth(0);
+      const lowLayer = tilemap.createLayer(MAP_LAYERS.OBJETOS_BAJOS, tileset, 0, 0)?.setDepth(1);
+      tilemap.createLayer(MAP_LAYERS.COLISIONES, tileset, 0, 0)?.setDepth(2);
+      const highLayer = tilemap.createLayer(MAP_LAYERS.OBJETOS_ALTOS, tileset, 0, 0)?.setDepth(10);
+      this.techosLayer = tilemap.createLayer(MAP_LAYERS.TECHOS, tileset, 0, 0)?.setDepth(12) ?? null;
+
+      // Make every cemetery grave clickable for Lider Umbanda to open the conversion menu!
+      lowLayer?.forEachTile((tile) => {
+        if (tile.index === FALLBACK_TILES.GRAVE) {
+          const gx = tile.getCenterX();
+          const gy = tile.getCenterY();
+          const hit = this.trackDecor(
+            this.add
+              .zone(gx, gy, 34, 34)
+              .setOrigin(0.5, 0.5)
+              .setDepth(21)
+              .setInteractive({ useHandCursor: true }),
+          );
+          hit.on('pointerdown', () => {
+            const st = this.latestState;
+            if (
+              st &&
+              st.phase === 'NIGHT' &&
+              st.self.role === 'lider_umbanda' &&
+              !st.self.umbandaCompletedTonight
+            ) {
+              const selfP = st.players.find((p) => p.id === st.self.playerId);
+              if (selfP && selfP.alive && !selfP.isJailed) {
+                this.onUmbandaGraveClick?.();
+              }
+            }
+          });
+        }
+      });
+
+      highLayer?.forEachTile((tile) => {
+        if (tile.index <= 0) return;
+        const props = tile.properties as { is_lamp?: boolean } | undefined;
+        if (tile.index === FALLBACK_TILES.LAMP_TOP || props?.is_lamp === true) {
+          this.lampPositions.push({
+            x: tile.getCenterX(),
+            y: tile.getCenterY() - 4,
+          });
+        }
+      });
+    }
+
+    if (this.mapMeta) {
+      // Clean regulation white chalk lines for Cancha de Rugby (replaces ugly '+' tile grid!)
+      this.renderRugbyFieldLines(this.mapMeta);
+
+      for (const z of this.mapMeta.zones) {
+        this.trackDecor(
+          this.add
+            .text(z.x + z.width / 2, z.y + 10, ZONE_LABELS[z.zoneId], {
+              fontFamily: 'Georgia, serif',
+              fontSize: '11px',
+              color: '#f5ebd6',
+              stroke: '#1a1512',
+              strokeThickness: 3,
+            })
+            .setOrigin(0.5, 0)
+            .setDepth(13)
+            .setAlpha(0.8),
+        );
+      }
+
+      const altar = this.mapMeta.ritualAltar;
+      this.ritualSprite = this.trackDecor(
+        this.add.sprite(altar.x, altar.y, 'vfx_ritual_umbanda').setDepth(3),
+      );
+      this.playSafeAnim(this.ritualSprite, 'vfx_ritual_umbanda:ritual_idle');
+
+      this.renderDoorwayMarkers(this.mapMeta);
+      this.setupAmbientEffects(this.mapMeta);
+    }
+
+    const worldW = tilemap.widthInPixels;
+    const worldH = tilemap.heightInPixels;
+    this.cameras.main.setBounds(-600, -600, worldW + 1200, worldH + 1200);
+    this.cameras.main.setZoom(this.computeZoom());
+    this.cameras.main.centerOn(worldW / 2, worldH / 2);
+    this.freeCamPos = { x: worldW / 2, y: worldH / 2 };
+  }
+
+  private renderRugbyFieldLines(meta: MapMetadata): void {
+    const rg = meta.zones.find((z) => z.zoneId === 'cancha_rugby');
+    if (!rg) return;
+
+    const g = this.trackDecor(this.add.graphics().setDepth(1));
+    const padX = 24;
+    const padY = 20;
+    const x0 = rg.x + padX;
+    const y0 = rg.y + padY;
+    const w = rg.width - padX * 2;
+    const h = rg.height - padY * 2;
+    const midX = x0 + w / 2;
+    const midY = y0 + h / 2;
+    const tryOffset = Math.round(w * 0.11);
+    const l22Offset = Math.round(w * 0.28);
+    const l10Offset = Math.round(w * 0.08);
+
+    // Outer dead-ball & touchlines
+    g.lineStyle(2, 0xf4f2e8, 0.88);
+    g.strokeRect(x0, y0, w, h);
+
+    // Try lines (left & right in-goal)
+    g.beginPath();
+    g.moveTo(x0 + tryOffset, y0);
+    g.lineTo(x0 + tryOffset, y0 + h);
+    g.moveTo(x0 + w - tryOffset, y0);
+    g.lineTo(x0 + w - tryOffset, y0 + h);
+    // 22m lines
+    g.moveTo(x0 + l22Offset, y0);
+    g.lineTo(x0 + l22Offset, y0 + h);
+    g.moveTo(x0 + w - l22Offset, y0);
+    g.lineTo(x0 + w - l22Offset, y0 + h);
+    // Halfway line
+    g.moveTo(midX, y0);
+    g.lineTo(midX, y0 + h);
+    g.strokePath();
+
+    // Dashed 10m lines on either side of halfway
+    g.lineStyle(1.5, 0xf4f2e8, 0.65);
+    for (let dy = 8; dy < h - 8; dy += 16) {
+      g.beginPath();
+      g.moveTo(midX - l10Offset, y0 + dy);
+      g.lineTo(midX - l10Offset, Math.min(y0 + h, y0 + dy + 8));
+      g.moveTo(midX + l10Offset, y0 + dy);
+      g.lineTo(midX + l10Offset, Math.min(y0 + h, y0 + dy + 8));
+      g.strokePath();
+    }
+
+    // Center kick-off mark
+    g.lineStyle(2, 0xf4f2e8, 0.85);
+    g.strokeCircle(midX, midY, 18);
+    g.fillStyle(0xf4f2e8, 0.9);
+    g.fillCircle(midX, midY, 3);
+  }
+
   private renderDoorwayMarkers(meta: MapMetadata): void {
     const ts = meta.tileSize;
     const isSolid = (tx: number, ty: number) =>
@@ -263,23 +429,26 @@ export class SanJaimeScene extends Phaser.Scene {
         : meta.collisionGrid[ty * meta.widthTiles + tx];
 
     const addMarker = (x: number, y: number, arrow: string, isComisaria: boolean) => {
-      // Subtle warm porch glow at ground level (still masked by night fog until player approaches!)
-      this.add
-        .circle(x, y, 22, isComisaria ? 0x6999c6 : 0xf4c564, 0.24)
-        .setStrokeStyle(1.5, isComisaria ? 0x9ec5f0 : 0xffe29a, 0.85)
-        .setDepth(3);
+      this.trackDecor(
+        this.add
+          .circle(x, y, 22, isComisaria ? 0x6999c6 : 0xf4c564, 0.24)
+          .setStrokeStyle(1.5, isComisaria ? 0x9ec5f0 : 0xffe29a, 0.85)
+          .setDepth(3),
+      );
 
-      this.add
-        .text(x, y, isComisaria ? `${arrow} COMISARIO` : `${arrow} ENTRADA`, {
-          fontFamily: 'monospace',
-          fontSize: '8px',
-          fontStyle: 'bold',
-          color: isComisaria ? '#d6ecff' : '#fff3c4',
-          backgroundColor: isComisaria ? '#1a2b3d' : '#2e2012',
-          padding: { x: 3, y: 1 },
-        })
-        .setOrigin(0.5, 0.5)
-        .setDepth(13);
+      this.trackDecor(
+        this.add
+          .text(x, y, isComisaria ? `${arrow} COMISARIO` : `${arrow} ENTRADA`, {
+            fontFamily: 'monospace',
+            fontSize: '8px',
+            fontStyle: 'bold',
+            color: isComisaria ? '#d6ecff' : '#fff3c4',
+            backgroundColor: isComisaria ? '#1a2b3d' : '#2e2012',
+            padding: { x: 3, y: 1 },
+          })
+          .setOrigin(0.5, 0.5)
+          .setDepth(13),
+      );
     };
 
     for (const z of meta.zones) {
@@ -290,7 +459,6 @@ export class SanJaimeScene extends Phaser.Scene {
       const y1 = Math.ceil((z.y + z.height) / ts) - 1;
       const isComisaria = z.zoneId === 'comisaria';
 
-      // Scan the 4 perimeter edges for contiguous non-colliding door openings
       const edges: Array<{
         tiles: Array<[number, number]>;
         arrow: string;
@@ -325,7 +493,6 @@ export class SanJaimeScene extends Phaser.Scene {
 
       for (const edge of edges) {
         const openTiles = edge.tiles.filter(([tx, ty]) => !isSolid(tx, ty));
-        // Only mark true doors (1..4 open tiles surrounded by walls)
         if (openTiles.length >= 1 && openTiles.length <= 4) {
           const avgX = openTiles.reduce((acc, [tx]) => acc + (tx + 0.5) * ts, 0) / openTiles.length;
           const avgY = openTiles.reduce((acc, [, ty]) => acc + (ty + 0.5) * ts, 0) / openTiles.length;
@@ -336,35 +503,33 @@ export class SanJaimeScene extends Phaser.Scene {
   }
 
   private setupAmbientEffects(meta: MapMetadata): void {
-    this.nightAmbientSprites = [];
-    this.dayAmbientSprites = [];
-    this.fullMoonSprites = [];
-    this.fireflyAnchors = [];
-
-    // Plaza fountain animation (plays automatically once PC 2 exports vfx_fuente_agua)
     const plaza = meta.zones.find((z) => z.zoneId === 'plaza');
     if (plaza && this.textures.exists('vfx_fuente_agua')) {
-      const sp = this.add
-        .sprite(plaza.x + plaza.width / 2, plaza.y + plaza.height / 2, 'vfx_fuente_agua')
-        .setDepth(3);
+      const sp = this.trackDecor(
+        this.add
+          .sprite(plaza.x + plaza.width / 2, plaza.y + plaza.height / 2, 'vfx_fuente_agua')
+          .setDepth(3),
+      );
       this.playSafeAnim(sp, 'vfx_fuente_agua:flow');
     }
 
-    // Lamp glow & lamp-bug sprites if exported by PC 2
     for (const lamp of this.lampPositions) {
       if (this.textures.exists('vfx_luz_farol')) {
-        const glow = this.add.sprite(lamp.x, lamp.y, 'vfx_luz_farol').setDepth(11).setVisible(false);
+        const glow = this.trackDecor(
+          this.add.sprite(lamp.x, lamp.y, 'vfx_luz_farol').setDepth(11).setVisible(false),
+        );
         this.playSafeAnim(glow, 'vfx_luz_farol:glow');
         this.nightAmbientSprites.push(glow);
       }
       if (this.textures.exists('vfx_bichos_luz')) {
-        const bugs = this.add.sprite(lamp.x, lamp.y, 'vfx_bichos_luz').setDepth(17).setVisible(false);
+        const bugs = this.trackDecor(
+          this.add.sprite(lamp.x, lamp.y, 'vfx_bichos_luz').setDepth(17).setVisible(false),
+        );
         this.playSafeAnim(bugs, 'vfx_bichos_luz:swarm');
         this.nightAmbientSprites.push(bugs);
       }
     }
 
-    // Cemetery mist if exported by PC 2
     const cementerio = meta.zones.find((z) => z.zoneId === 'cementerio');
     if (cementerio && this.textures.exists('vfx_niebla_cementerio')) {
       const mistPoints = [
@@ -372,13 +537,14 @@ export class SanJaimeScene extends Phaser.Scene {
         [cementerio.x + cementerio.width * 0.7, cementerio.y + cementerio.height * 0.65],
       ];
       for (const [mx, my] of mistPoints) {
-        const mist = this.add.sprite(mx, my, 'vfx_niebla_cementerio').setDepth(11).setVisible(false);
+        const mist = this.trackDecor(
+          this.add.sprite(mx, my, 'vfx_niebla_cementerio').setDepth(11).setVisible(false),
+        );
         this.playSafeAnim(mist, 'vfx_niebla_cementerio:drift');
         this.nightAmbientSprites.push(mist);
       }
     }
 
-    // Firefly & daytime petal anchor points in outdoor green areas (plaza & rugby pitch)
     const outdoorZones = meta.zones.filter((z) => z.zoneId === 'plaza' || z.zoneId === 'cancha_rugby');
     for (const z of outdoorZones) {
       for (let i = 0; i < 6; i++) {
@@ -387,17 +553,23 @@ export class SanJaimeScene extends Phaser.Scene {
         this.fireflyAnchors.push({ x: ax, y: ay, phase: i * 1.17 });
 
         if (this.textures.exists('vfx_luciernagas')) {
-          const ff = this.add.sprite(ax, ay, 'vfx_luciernagas').setDepth(17).setVisible(false);
+          const ff = this.trackDecor(
+            this.add.sprite(ax, ay, 'vfx_luciernagas').setDepth(17).setVisible(false),
+          );
           this.playSafeAnim(ff, 'vfx_luciernagas:float');
           this.nightAmbientSprites.push(ff);
         }
         if (this.textures.exists('vfx_hojas_dia')) {
-          const leaf = this.add.sprite(ax, ay, 'vfx_hojas_dia').setDepth(17).setVisible(false);
+          const leaf = this.trackDecor(
+            this.add.sprite(ax, ay, 'vfx_hojas_dia').setDepth(17).setVisible(false),
+          );
           this.playSafeAnim(leaf, 'vfx_hojas_dia:drift');
           this.dayAmbientSprites.push(leaf);
         }
         if (this.textures.exists('vfx_luna_llena_polvo')) {
-          const moonDust = this.add.sprite(ax, ay, 'vfx_luna_llena_polvo').setDepth(17).setVisible(false);
+          const moonDust = this.trackDecor(
+            this.add.sprite(ax, ay, 'vfx_luna_llena_polvo').setDepth(17).setVisible(false),
+          );
           this.playSafeAnim(moonDust, 'vfx_luna_llena_polvo:shimmer');
           this.fullMoonSprites.push(moonDust);
         }
@@ -412,11 +584,6 @@ export class SanJaimeScene extends Phaser.Scene {
     return 2.0;
   }
 
-  /**
-   * Allocates the night lighting RenderTexture in WORLD SPACE sized to match the visible
-   * zoomed world viewport (+16px margin). Because it sits in world space (scrollFactor = 1),
-   * Phaser applies the exact same camera zoom/scroll transform as character sprites -> zero drift!
-   */
   private ensureLightOverlaySize(): void {
     const cam = this.cameras.main;
     const neededW = Math.max(64, Math.ceil(cam.width / cam.zoom) + 24);
@@ -493,8 +660,8 @@ export class SanJaimeScene extends Phaser.Scene {
     if (isDeadFreeCam) {
       const ghostSpeed = 240;
       const dtSec = delta / 1000;
-      const maxW = this.mapMeta?.widthPx ?? 1792;
-      const maxH = this.mapMeta?.heightPx ?? 1344;
+      const maxW = this.mapMeta?.widthPx ?? 2304;
+      const maxH = this.mapMeta?.heightPx ?? 1728;
       this.freeCamPos.x = Phaser.Math.Clamp(this.freeCamPos.x + dx * ghostSpeed * dtSec, 32, maxW - 32);
       this.freeCamPos.y = Phaser.Math.Clamp(this.freeCamPos.y + dy * ghostSpeed * dtSec, 32, maxH - 32);
       return;
@@ -515,10 +682,15 @@ export class SanJaimeScene extends Phaser.Scene {
     this.handleMovementOrGhostPan(state, delta);
     if (!state) return;
 
+    // Hot-swap Phaser tilemap whenever Host picks a different random or Sandbox layout!
+    if (state.mapLayoutId && state.mapLayoutId !== this.currentLayoutId) {
+      this.buildWorldForLayout(state.mapLayoutId);
+    }
+
     this.syncPlayers(state, delta);
     this.syncVfx(state);
     this.syncTargetRing(state);
-    this.syncTaskBeacon(state);
+    this.syncTaskBeacon(state, time);
 
     const focus = this.resolveFocusPoint(state);
     this.syncRoofTransparency(state, focus);
@@ -537,7 +709,6 @@ export class SanJaimeScene extends Phaser.Scene {
     const selfPlayer = state.players.find((p) => p.id === state.self.playerId);
     const selfEnt = this.playerEntities.get(state.self.playerId);
 
-    // Alive local player -> dead-center on local sprite
     if (selfPlayer?.alive && selfEnt) {
       return {
         x: selfEnt.sprite.x,
@@ -548,7 +719,6 @@ export class SanJaimeScene extends Phaser.Scene {
       };
     }
 
-    // Dead spectator: free-roam ghost camera
     if (selfPlayer && !selfPlayer.alive && this.spectator.mode === 'free') {
       const z = this.mapMeta ? getZoneAtPoint(this.mapMeta, this.freeCamPos.x, this.freeCamPos.y) : null;
       return {
@@ -560,7 +730,6 @@ export class SanJaimeScene extends Phaser.Scene {
       };
     }
 
-    // Dead spectator: follow selected alive player (or first alive non-jailed player)
     const targetCandidate =
       (this.spectator.targetId
         ? state.players.find((p) => p.id === this.spectator.targetId && p.alive && !p.isJailed)
@@ -581,8 +750,8 @@ export class SanJaimeScene extends Phaser.Scene {
       }
     }
 
-    const fallbackX = selfEnt?.sprite.x ?? (this.mapMeta?.widthPx ?? 1792) / 2;
-    const fallbackY = selfEnt?.sprite.y ?? (this.mapMeta?.heightPx ?? 1344) / 2;
+    const fallbackX = selfEnt?.sprite.x ?? (this.mapMeta?.widthPx ?? 2304) / 2;
+    const fallbackY = selfEnt?.sprite.y ?? (this.mapMeta?.heightPx ?? 1728) / 2;
     return {
       x: fallbackX,
       y: fallbackY,
@@ -755,21 +924,28 @@ export class SanJaimeScene extends Phaser.Scene {
   }
 
   private syncTargetRing(state: GameStateSnapshot): void {
-    if (!this.targetRing) return;
     const tid = state.phase === 'NIGHT' ? state.self.inRangeTargetId : null;
     if (!tid) {
-      this.targetRing.setVisible(false);
+      this.targetRing?.setVisible(false);
+      this.targetRingSprite?.setVisible(false);
       return;
     }
     const ent = this.playerEntities.get(tid);
     if (!ent || !ent.sprite.visible) {
-      this.targetRing.setVisible(false);
+      this.targetRing?.setVisible(false);
+      this.targetRingSprite?.setVisible(false);
       return;
     }
-    const color = state.self.role === 'curandera' ? 0x74c69d : 0xe04f5f;
-    this.targetRing.setStrokeStyle(2, color, 0.95);
-    this.targetRing.setPosition(ent.sprite.x, ent.sprite.y + 4);
-    this.targetRing.setVisible(true);
+    const isAlly = state.self.role === 'curandera';
+    if (this.targetRingSprite) {
+      this.targetRing?.setVisible(false);
+      this.targetRingSprite.setPosition(ent.sprite.x, ent.sprite.y + 4).setVisible(true);
+      this.playSafeAnim(this.targetRingSprite, `vfx_rango_objetivo:${isAlly ? 'ally' : 'hostile'}`);
+      return;
+    }
+    const color = isAlly ? 0x74c69d : 0xe04f5f;
+    this.targetRing?.setStrokeStyle(2, color, 0.95);
+    this.targetRing?.setPosition(ent.sprite.x, ent.sprite.y + 4).setVisible(true);
   }
 
   private syncVfx(state: GameStateSnapshot): void {
@@ -779,7 +955,6 @@ export class SanJaimeScene extends Phaser.Scene {
 
     const activeIds = new Set<string>();
     for (const v of state.vfx) {
-      // Skip optional VFX whose art hasn't been exported by PC 2 yet (zero broken placeholder boxes)
       if (!this.textures.exists(v.key)) continue;
       activeIds.add(v.id);
       let sp = this.vfxEntities.get(v.id);
@@ -837,18 +1012,83 @@ export class SanJaimeScene extends Phaser.Scene {
     }
   }
 
-  private syncTaskBeacon(state: GameStateSnapshot): void {
+  private syncTaskBeacon(state: GameStateSnapshot, time: number): void {
     const task = state.self.nightTask;
     const selfAlive = state.players.find((p) => p.id === state.self.playerId)?.alive ?? false;
-    const show = state.phase === 'NIGHT' && selfAlive && Boolean(task && !task.completed);
-    const hasCustomSprite = Boolean(this.taskBeaconSprite);
-    this.taskBeacon?.setVisible(show && !hasCustomSprite);
-    this.taskBeaconSprite?.setVisible(show);
-    this.taskLabel?.setVisible(show);
-    if (show && task) {
+    const show = state.phase === 'NIGHT' && selfAlive && Boolean(task);
+    const activeIncomplete = show && Boolean(task && !task.completed);
+
+    this.taskProgressGfx?.clear();
+
+    if (!show || !task) {
+      this.taskBeacon?.setVisible(false);
+      this.taskBeaconSprite?.setVisible(false);
+      this.taskPropSprite?.setVisible(false);
+      this.taskLabel?.setVisible(false);
+      return;
+    }
+
+    // Play PC 2's specific animated task sprite (prop_task_*) or vfx_task_progreso if exported!
+    const preferredKey = resolveTaskPropKey(task.taskId);
+    const chosenKey =
+      preferredKey && this.textures.exists(preferredKey)
+        ? preferredKey
+        : this.textures.exists('vfx_task_progreso')
+          ? 'vfx_task_progreso'
+          : null;
+
+    if (chosenKey) {
+      if (!this.taskPropSprite || this.taskPropKey !== chosenKey) {
+        this.taskPropSprite?.destroy();
+        this.taskPropSprite = this.add.sprite(task.x, task.y, chosenKey).setDepth(4);
+        this.taskPropKey = chosenKey;
+      }
+      const tag = task.completed ? 'task_done' : task.working ? 'task_working' : 'task_idle';
+      this.taskPropSprite.setPosition(task.x, task.y).setVisible(true);
+      this.playSafeAnim(this.taskPropSprite, `${chosenKey}:${tag}`);
+    } else {
+      this.taskPropSprite?.setVisible(false);
+    }
+
+    const hasCustomBeacon = Boolean(this.taskBeaconSprite);
+    this.taskBeacon?.setVisible(activeIncomplete && !hasCustomBeacon && !chosenKey);
+    this.taskBeaconSprite?.setVisible(activeIncomplete && !chosenKey);
+    this.taskLabel?.setVisible(activeIncomplete);
+
+    if (activeIncomplete) {
       this.taskBeacon?.setPosition(task.x, task.y);
       this.taskBeaconSprite?.setPosition(task.x, task.y);
-      this.taskLabel?.setPosition(task.x, task.y - 18);
+      this.taskLabel?.setPosition(task.x, task.y - 20);
+      this.taskLabel?.setText(task.working ? 'HACIENDO...' : 'RECADO');
+    }
+
+    // Live radial work animation + sparks around task point while player is holding the button!
+    if (activeIncomplete && this.taskProgressGfx && (task.working || task.progressMs > 0)) {
+      const ratio = Math.min(1, task.progressMs / Math.max(1, task.durationMs));
+      const g = this.taskProgressGfx;
+      g.lineStyle(3, 0x261d14, 0.85);
+      g.strokeCircle(task.x, task.y, 20);
+      g.lineStyle(3, 0xf4ca64, 1);
+      g.beginPath();
+      g.arc(
+        task.x,
+        task.y,
+        20,
+        -Math.PI / 2,
+        -Math.PI / 2 + Math.PI * 2 * ratio,
+        false,
+      );
+      g.strokePath();
+
+      if (task.working) {
+        const t = time * 0.01;
+        for (let s = 0; s < 4; s++) {
+          const ang = t + s * (Math.PI / 2);
+          const distR = 14 + Math.sin(t * 2 + s) * 5;
+          g.fillStyle(s % 2 === 0 ? 0xfff1b5 : 0xf4a261, 0.9);
+          g.fillRect(Math.round(task.x + Math.cos(ang) * distR), Math.round(task.y + Math.sin(ang) * distR), 3, 3);
+        }
+      }
     }
   }
 
@@ -861,7 +1101,6 @@ export class SanJaimeScene extends Phaser.Scene {
     for (const sp of this.dayAmbientSprites) sp.setVisible(isDay);
     for (const sp of this.fullMoonSprites) sp.setVisible(isFullMoonNight);
 
-    // Phase color wash (sunset in DUSK, warm golden sunrise in DAWN, crisp daylight in DAY)
     if (this.phaseWash) {
       this.phaseWash.setPosition(this.scale.width / 2, this.scale.height / 2);
       if (state.phase === 'DUSK') {
@@ -875,7 +1114,6 @@ export class SanJaimeScene extends Phaser.Scene {
       }
     }
 
-    // Engine-level 2px ambient pixel motes (lamp bugs, fireflies, full-moon dust, daytime petals)
     const g = this.ambientGraphics;
     if (!g) return;
     g.clear();
@@ -890,15 +1128,13 @@ export class SanJaimeScene extends Phaser.Scene {
     const t = time * 0.001;
 
     if (isNight) {
-      const hasBugSprite = this.textures.exists('vfx_bichos_luz');
-      if (!hasBugSprite) {
-        // Tiny orbiting bug pixels around visible lit lamps
+      if (!this.textures.exists('vfx_bichos_luz')) {
         for (let i = 0; i < this.lampPositions.length; i++) {
           const lamp = this.lampPositions[i];
           if (lamp.x < minX || lamp.x > maxX || lamp.y < minY || lamp.y > maxY) continue;
           for (let b = 0; b < 3; b++) {
             const angle = t * (2.2 + b * 0.7) + i * 1.9 + b * 2.1;
-            const r = 6 + ((b * 3 + Math.sin(t * 3 + b)) * 1.4);
+            const r = 6 + (b * 3 + Math.sin(t * 3 + b)) * 1.4;
             const bx = Math.round(lamp.x + Math.cos(angle) * r);
             const by = Math.round(lamp.y + Math.sin(angle * 1.3) * (r * 0.7));
             g.fillStyle(b === 0 ? 0xfff0b5 : 0xe3b868, 0.75);
@@ -918,7 +1154,6 @@ export class SanJaimeScene extends Phaser.Scene {
         }
       }
     } else if (isDay && !this.textures.exists('vfx_hojas_dia')) {
-      // Gentle drifting daytime petals/leaves across the sunny Plaza
       for (const anchor of this.fireflyAnchors) {
         if (anchor.x < minX || anchor.x > maxX || anchor.y < minY || anchor.y > maxY) continue;
         const lx = Math.round(anchor.x + ((t * 12 + anchor.phase * 20) % 48) - 24);
@@ -961,7 +1196,6 @@ export class SanJaimeScene extends Phaser.Scene {
     const viewLeft = cam.scrollX + (cam.width - viewW) * 0.5;
     const viewTop = cam.scrollY + (cam.height - viewH) * 0.5;
 
-    // Anchor RenderTexture in world space directly covering the zoomed camera viewport
     const rtX = viewLeft - 12;
     const rtY = viewTop - 12;
     this.lightOverlay.setPosition(rtX, rtY);
@@ -974,7 +1208,6 @@ export class SanJaimeScene extends Phaser.Scene {
 
     if (focus.isJailed || !this.lightBrush) return;
 
-    // 1. Player / spectator primary light pool (exact world-to-RenderTexture alignment)
     const localX = focus.x - rtX;
     const localY = focus.y - rtY;
     const brushScale = (focus.visionRadius * 2) / 256;
@@ -982,7 +1215,6 @@ export class SanJaimeScene extends Phaser.Scene {
     this.lightBrush.setAlpha(1);
     this.lightOverlay.erase(this.lightBrush, localX, localY);
 
-    // 2. Warm subtle flickering pools around nearby street/doorway lamps so entrances glow gently at night
     const t = time * 0.004;
     for (let i = 0; i < this.lampPositions.length; i++) {
       const lamp = this.lampPositions[i];

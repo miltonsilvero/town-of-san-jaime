@@ -1,4 +1,4 @@
-import { ASSET_PATHS } from '../shared/contract.ts';
+import { ASSET_PATHS, MAP_LAYOUT_IDS, type MapLayoutId } from '../shared/contract.ts';
 import type { TiledMapJson } from '../shared/mapData.ts';
 import type { ClientInput, GameStateSnapshot, RoomJoinPayload } from '../shared/types.ts';
 import { GameSimulation } from '../game/engine/GameSimulation.ts';
@@ -63,18 +63,32 @@ export class LanWebSocketTransport implements INetworkTransport {
     return `${proto}//${window.location.host}/ws`;
   }
 
-  private async tryFetchCustomMap(): Promise<TiledMapJson | undefined> {
-    try {
-      const res = await fetch(ASSET_PATHS.mapJson, { cache: 'no-store' });
-      if (!res.ok) return undefined;
-      const json = (await res.json()) as TiledMapJson;
-      if (json && Array.isArray(json.layers)) {
-        return json;
+  private async tryFetchCustomMaps(): Promise<{
+    generic?: TiledMapJson;
+    byLayout: Partial<Record<MapLayoutId, TiledMapJson>>;
+  }> {
+    const fetchOne = async (url: string): Promise<TiledMapJson | undefined> => {
+      try {
+        const res = await fetch(url, { cache: 'no-store' });
+        const ct = res.headers.get('content-type') ?? '';
+        if (!res.ok || ct.includes('text/html')) return undefined;
+        const json = (await res.json()) as TiledMapJson;
+        if (json && Array.isArray(json.layers)) return json;
+      } catch {
+        // Fallback map is used automatically.
       }
-    } catch {
-      // Fallback procedural map is used automatically when /public/assets/maps/san_jaime.json is absent.
-    }
-    return undefined;
+      return undefined;
+    };
+
+    const byLayout: Partial<Record<MapLayoutId, TiledMapJson>> = {};
+    await Promise.all(
+      MAP_LAYOUT_IDS.map(async (lid) => {
+        const m = await fetchOne(ASSET_PATHS.mapLayoutJson(lid));
+        if (m) byLayout[lid] = m;
+      }),
+    );
+    const generic = await fetchOne(ASSET_PATHS.mapJson);
+    return { generic, byLayout };
   }
 
   private openSocket(): Promise<WebSocket> {
@@ -124,7 +138,7 @@ export class LanWebSocketTransport implements INetworkTransport {
   }
 
   async createRoom(playerName: string): Promise<RoomJoinPayload> {
-    const customMap = await this.tryFetchCustomMap();
+    const customMaps = await this.tryFetchCustomMaps();
     const ws = await this.openSocket();
 
     return new Promise((resolve, reject) => {
@@ -136,8 +150,13 @@ export class LanWebSocketTransport implements INetworkTransport {
           this.localPlayerId = msg.playerId;
           this.hostMode = true;
 
-          // Initialize authoritative Host simulation
-          this.simulation = new GameSimulation(msg.roomCode, customMap);
+          // Initialize authoritative Host simulation with random layout among the 3 dispositions
+          this.simulation = new GameSimulation(
+            msg.roomCode,
+            customMaps.generic,
+            undefined,
+            customMaps.byLayout,
+          );
           this.simulation.addPlayer(msg.playerId, playerName, true, false);
 
           ws.addEventListener('message', this.handleSocketMessage);

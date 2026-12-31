@@ -16,7 +16,7 @@ export const ROLE_DEFINITIONS: Record<RoleId, RoleDefinition> = {
     placeholderColor: '#6f2424',
     accentColor: '#d9534f',
     description:
-      'Camina de noche camuflado como aldeano. Al atacar se transforma durante 8 segundos y deja huellas en la tierra.',
+      'Camina de noche con su skin humana fija. Puede transformarse desde cualquier lugar (espera 10 s para atacar), da 1 zarpazo por noche, queda 5 s más transformado y deja huellas.',
     winCondition: 'Igualar o superar en número a los sobrevivientes que no son Lobizones.',
     abilities: [
       {
@@ -49,7 +49,7 @@ export const ROLE_DEFINITIONS: Record<RoleId, RoleDefinition> = {
     placeholderColor: '#4c1118',
     accentColor: '#e04f5f',
     description:
-      'Líder de la manada. Su golpe vale doble y en noches de Luna Llena puede matar a un jugador solo de un zarpazo.',
+      'Líder de la manada. Se transforma desde cualquier lado (10 s de preparación), da 1 zarpazo por noche que vale doble, queda 5 s transformado dejando huellas y en Luna Llena puede matar solo de 1 golpe.',
     winCondition: 'Igualar o superar en número a los sobrevivientes que no son Lobizones.',
     abilities: [
       {
@@ -83,7 +83,7 @@ export const ROLE_DEFINITIONS: Record<RoleId, RoleDefinition> = {
     placeholderColor: '#3f2e1f',
     accentColor: '#c98a3c',
     description:
-      'Aliado de la oscuridad. De día elige a quién silbarle; el silbido suena al anochecer y vuelve su aura MALA esa noche.',
+      'Aliado de la oscuridad (no deja huellas). De día elige a quién silbarle; el silbido suena al anochecer y vuelve su aura MALA esa noche.',
     winCondition: 'Igualar o superar en número a los sobrevivientes que no son Lobizones.',
     abilities: [
       {
@@ -321,7 +321,7 @@ export const ROLE_DEFINITIONS: Record<RoleId, RoleDefinition> = {
     placeholderColor: '#1b4332',
     accentColor: '#52b788',
     description:
-      'Realiza rituales en el altar del Cementerio manteniendo el botón 10 s acumulados para convertir vecinos a su secta. Si muere, caen todos sus convertidos.',
+      'Hace clic en una tumba del Cementerio para elegir víctima y mantiene el ritual en el altar 10 s acumulados para convertirla. Si muere, caen todos sus convertidos.',
     winCondition: 'Convertir o eliminar a todos los jugadores que no pertenecen a la secta Umbanda.',
     abilities: [
       {
